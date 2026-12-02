@@ -87,3 +87,7 @@ Every piece of text must reach 4.5:1 against what is behind it, or 3:1 for large
 - Body text (ink on canvas) is under 4.5:1.
 
 Everything else is a note for the owner to decide.
+
+## Your own words, not the sample's
+
+The examples show the shape of `brand.js`. Their sentences belong to their brands: Dhanak's "No money left your account" makes no sense for a clinic or a café. Write every `identity`, `traits`, `pillars`, `voice`, `copy`, `playbook` and `graphics` line for the brand you are building. The generator checks this: a run of six words that matches one sample's wording is a hard fail (phrases every sample shares, and `voice.rules` and `banned`, are not checked).

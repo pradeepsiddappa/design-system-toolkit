@@ -95,6 +95,39 @@ try { vm.runInNewContext(readFileSync(brandPath, 'utf8'), sandbox, { timeout: 10
 const DS = sandbox.window.DS;
 if (!DS) { console.error('brand.js must set window.DS = { ... }'); process.exit(1); }
 
+// ---------- a sample's words in a real brand (2 Dec 2026) ----------
+// The wizard copies an example's shape, and its words must never come along (a café once got a payment app's
+// "No money left your account"). Any run of six words that matches a sample's own wording stops the build.
+// Shared toolkit rules (voice.rules, banned words) are left out: those are meant to be the same.
+const sampleWords = [];
+if (!resolve(FOUND).startsWith(resolve(EXAMPLES) + '/')) {
+  const SECT = ['identity', 'traits', 'pillars', 'voice', 'copy', 'playbook', 'graphics'];
+  const texts = (d) => {
+    const out = [];
+    const walk = (v, k) => {
+      if (['rules', 'banned', 'src', 'whySrc', 'token', 'file'].includes(k)) return;
+      if (typeof v === 'string') out.push(v);
+      else if (Array.isArray(v)) v.forEach((x) => walk(x));
+      else if (v && typeof v === 'object') for (const [kk, vv] of Object.entries(v)) walk(vv, kk);
+    };
+    SECT.forEach((s) => walk(d[s]));
+    return out;
+  };
+  const grams = (s, n = 6) => { const w = s.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter(Boolean), g = []; for (let i = 0; i + n <= w.length; i++) g.push(w.slice(i, i + n).join(' ')); return g; };
+  const mine = texts(DS), per = {}, seen = {};
+  for (const ex of SAMPLES) {
+    const box = { window: {} };
+    try { vm.runInNewContext(readFileSync(join(EXAMPLES, ex, 'foundations/brand.js'), 'utf8'), box, { timeout: 1000 }); } catch (e) { continue; }
+    if (!box.window.DS || (DS.meta && box.window.DS.meta && DS.meta.name === box.window.DS.meta.name)) continue;
+    per[ex] = new Set(texts(box.window.DS).flatMap((t) => grams(t)));
+    for (const g of per[ex]) seen[g] = (seen[g] || 0) + 1;
+  }
+  // A phrase two or more samples share is the toolkit's own way of putting things, not a brand's words.
+  for (const [ex, theirs] of Object.entries(per)) for (const t of mine) if (grams(t).some((g) => theirs.has(g) && seen[g] === 1)) sampleWords.push([ex, t]);
+}
+for (const [ex, t] of sampleWords) fail.push('brand.js repeats words from the ' + ex + ' sample: "' + t.slice(0, 90) + (t.length > 90 ? '...' : '') + '". Rewrite it for this brand');
+if (!sampleWords.length) passed.push('brand.js uses no sample brand\'s words');
+
 // ---------- colour maths ----------
 const toHex = (v) => {
   if (!v) return null;
