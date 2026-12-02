@@ -24,13 +24,16 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const KIT = resolve(HERE, '../kit');
 
 export const OUTPUTS = {
+  home: { file: 'index.html', pdf: false, what: 'Design system home: one site with a side menu to every part, the files and the changelog' },
   guidelines: { file: 'guidelines/guidelines.html', pdf: true, what: 'Brand guidelines: identity, voice, logo, colour, type, components, accessibility' },
   playbook: { file: 'guidelines/playbook.html', pdf: true, what: 'Brand playbook: website, social, product, email, documents, print' },
-  components: { file: 'components/components.html', pdf: false, what: 'Component sheet: buttons, fields, tags, cards, notes, nav, dialog' },
+  decisions: { file: 'guidelines/decisions.html', pdf: true, what: 'Design decisions: every choice, why it was made, and the token and code to use it' },
+  components: { file: 'components/components.html', pdf: false, what: 'Component sheet: buttons, fields, tags, cards, notes, nav, dialog, with states and when to use each' },
   'one-page': { file: 'quick/one-page.html', pdf: true, what: 'The brand on one printable page' },
   slides: { file: 'quick/slides.html', pdf: true, what: 'The brand in six slides' },
   onboarding: { file: 'quick/onboarding.html', pdf: false, what: 'A first-day page for someone new' },
-  ai: { file: 'ai/agent-brief.md', pdf: false, what: 'Agent brief and voice file, for any AI making an asset' }
+  ai: { file: 'ai/agent-brief.md', pdf: false, what: 'Agent brief and voice file, for any AI making an asset' },
+  figma: { file: 'figma/build-library.js', pdf: false, what: 'Figma library: a script Claude runs through the Figma connection to make variables, text and shadow styles, and Button, Tag, Input and Card with their variants' }
 };
 
 // ---------- arguments ----------
@@ -53,6 +56,8 @@ if (sample && !SAMPLES.includes(sample)) { console.error('Unknown sample: ' + sa
 const OUT = resolve(opt('out', sample ? './sample-' + sample : './my-design-system'));
 const FOUND = resolve(opt('foundations', sample ? join(EXAMPLES, sample, 'foundations') : join(OUT, 'foundations')));
 const only = opt('only', '') ? opt('only').split(',').map((s) => s.trim()).filter(Boolean) : Object.keys(OUTPUTS);
+// The home page is always made, so the folder opens as one design system site.
+if (!only.includes('home')) only.unshift('home');
 const bad = only.filter((o) => !OUTPUTS[o]);
 if (bad.length) { console.error('Unknown output: ' + bad.join(', ') + '. Run with --list to see the choices.'); process.exit(2); }
 
@@ -68,10 +73,23 @@ if (!existsSync(tokensPath) || !existsSync(brandPath)) {
 // It is rewritten on every run, so it is left out here: anything the brand sets itself wins.
 const GEN_START = '/* status shades: worked out by the generator from the status colours. Set any of these above to override. */';
 const GEN_END = '/* end of status shades */';
+// A second block holds foundation defaults the brand has not set: shadows (elevation) and breakpoints (2 Dec 2026).
+const DEF_START = '/* foundation defaults: shadows and breakpoints the brand has not set. Set any of these above to override. */';
+const DEF_END = '/* end of foundation defaults */';
+const cut = (s, a, b) => (s.includes(a) ? s.slice(0, s.indexOf(a)).trimEnd() + '\n' + (s.includes(b) ? s.slice(s.indexOf(b) + b.length).trimStart() : '') : s);
 const cssAll = readFileSync(tokensPath, 'utf8');
-const css = cssAll.includes(GEN_START) ? cssAll.slice(0, cssAll.indexOf(GEN_START)).trimEnd() + '\n' + (cssAll.includes(GEN_END) ? cssAll.slice(cssAll.indexOf(GEN_END) + GEN_END.length).trimStart() : '') : cssAll;
-const tokens = {};
-for (const m of css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) tokens[m[1]] = m[2].trim();
+// Dark theme and component tokens (2 Dec 2026) get their own generated blocks too.
+const DARK_START = '/* dark theme: worked out by the generator from the light values. Set any of these in your own [data-theme="dark"] block to override. */';
+const DARK_END = '/* end of dark theme */';
+const LAYER_START = '/* component tokens: each points at a role above, so a component can change without touching the brand. Set any above to override. */';
+const LAYER_END = '/* end of component tokens */';
+const css = cut(cut(cut(cut(cssAll, GEN_START, GEN_END), DEF_START, DEF_END), DARK_START, DARK_END), LAYER_START, LAYER_END);
+// Light values come from :root blocks; a brand's own dark values from [data-theme="dark"] blocks.
+const tokens = {}, darkOwn = {};
+for (const m of css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+  const target = /data-theme\s*=\s*["']?dark/.test(m[1]) ? darkOwn : tokens;
+  for (const d of m[2].matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) target[d[1]] = d[2].trim();
+}
 const sandbox = { window: {} };
 try { vm.runInNewContext(readFileSync(brandPath, 'utf8'), sandbox, { timeout: 1000 }); } catch (e) { console.error('brand.js has an error: ' + e.message); process.exit(1); }
 const DS = sandbox.window.DS;
@@ -108,6 +126,83 @@ for (const [s] of STATUS) {
   // Warning always carries dark text, like a road sign. The others take whichever reads better.
   set('--ds-on-' + s, s === 'warn' ? ink : (ratio('#FFFFFF', base) >= ratio(ink, base) ? '#FFFFFF' : ink));
 }
+
+// ---------- foundation defaults (2 Dec 2026) ----------
+// Three shadow levels tinted with the brand's ink, and three breakpoints. Each is only added when the brand has not set it.
+const defaults = {};
+{
+  const ink = val('--ds-ink') || '#000000';
+  const rgb = [1, 3, 5].map((i) => parseInt(ink.slice(i, i + 2), 16)).join(', ');
+  const a = (n) => 'rgba(' + rgb + ', ' + n + ')';
+  const add = (k, v) => { if (!tokens[k]) { defaults[k] = v; tokens[k] = v; } };
+  add('--ds-shadow-1', '0 1px 2px ' + a(0.08) + ', 0 1px 1px ' + a(0.06));
+  add('--ds-shadow-2', '0 6px 16px ' + a(0.12) + ', 0 2px 4px ' + a(0.06));
+  add('--ds-shadow-3', '0 24px 48px ' + a(0.2) + ', 0 6px 12px ' + a(0.08));
+  add('--ds-bp-phone', '390px');
+  add('--ds-bp-tablet', '768px');
+  add('--ds-bp-desktop', '1280px');
+}
+
+// ---------- dark theme (2 Dec 2026) ----------
+// Worked out from the light values: the ink becomes the ground, the canvas becomes the text, and every pair is
+// checked again. The brand colour and palette keep their hues. A brand's own [data-theme="dark"] values win.
+const dark = {};
+const darkVal = (t) => toHex(darkOwn[t]) || toHex(dark[t]) || val(t);
+// Dark mode is off in this version (Pradeep, 2 Dec 2026: contrast needs more work). It comes back with --dark,
+// or when a brand writes its own [data-theme="dark"] block.
+const DARK_ON = flag('dark') || Object.keys(darkOwn).length > 0;
+if (DARK_ON) {
+  const ink = val('--ds-ink') || '#111111', canvas = val('--ds-canvas') || '#FFFFFF';
+  const put = (k, v) => { if (!darkOwn[k] && v) dark[k] = v; };
+  const ground = lum(ink) < 0.03 ? ink : mixHex(ink, '#000000', 0.55);
+  put('--ds-canvas', ground);
+  const g = darkVal('--ds-canvas');
+  put('--ds-surface', mixHex('#FFFFFF', g, 0.06));
+  put('--ds-line', mixHex('#FFFFFF', g, 0.14));
+  put('--ds-line-strong', mixHex('#FFFFFF', g, 0.26));
+  const text = lum(canvas) > 0.8 ? canvas : '#F5F5F7';
+  put('--ds-ink', text);
+  let ink2 = mixHex(text, g, 0.74); for (let p = 0.74; p <= 1 && ratio(ink2, g) < 4.5; p += 0.02) ink2 = mixHex(text, g, p);
+  put('--ds-ink-2', ink2);
+  put('--ds-ink-3', mixHex(text, g, 0.56));
+  // The accent must still stand out on the dark ground (3:1 for buttons and large text); lighten it if not.
+  let acc = val('--ds-accent');
+  if (acc) {
+    let a2 = acc; for (let p = 0.95; p >= 0 && ratio(a2, g) < 3; p -= 0.05) a2 = mixHex(acc, '#FFFFFF', p);
+    if (a2 !== acc) { put('--ds-accent', a2); put('--ds-accent-deep', acc); }
+    const a = darkVal('--ds-accent');
+    put('--ds-on-accent', ratio('#FFFFFF', a) >= ratio(g, a) ? '#FFFFFF' : g);
+  }
+  for (const [st] of STATUS) {
+    const base = val('--ds-' + st); if (!base) continue;
+    const bg = mixHex(base, g, 0.2);
+    put('--ds-' + st + '-bg', bg);
+    put('--ds-' + st + '-border', mixHex(base, g, 0.5));
+    let tx = base; for (let p = 0.95; p >= 0 && ratio(tx, bg) < 4.5; p -= 0.05) tx = mixHex(base, '#FFFFFF', p);
+    put('--ds-' + st + '-text', tx);
+  }
+  put('--ds-shadow-1', '0 1px 2px rgba(0, 0, 0, 0.4)');
+  put('--ds-shadow-2', '0 6px 16px rgba(0, 0, 0, 0.45), 0 2px 4px rgba(0, 0, 0, 0.3)');
+  put('--ds-shadow-3', '0 24px 48px rgba(0, 0, 0, 0.55), 0 6px 12px rgba(0, 0, 0, 0.35)');
+  const r1 = ratio(darkVal('--ds-ink'), darkVal('--ds-canvas'));
+  if (r1 < 4.5) find.push('Dark theme: text on the dark ground is ' + r1.toFixed(2) + ':1. Set --ds-ink in your [data-theme="dark"] block');
+  const r2 = ratio(darkVal('--ds-accent'), darkVal('--ds-canvas'));
+  if (r2 < 3) find.push('Dark theme: the accent on the dark ground is ' + r2.toFixed(2) + ':1. Set a lighter --ds-accent in your [data-theme="dark"] block');
+  else if (r2 < 4.5) find.push('Dark theme: the accent on the dark ground is ' + r2.toFixed(2) + ':1, enough for buttons but not for small link text. The site lightens accent words as it draws them; in your own product, use a lighter accent for links in dark mode, or set --ds-accent-on-dark');
+}
+
+// ---------- component tokens: the third token layer (2 Dec 2026) ----------
+// Primitives (the named colours) -> roles (--ds-accent, --ds-canvas...) -> component tokens (--ds-button-bg...).
+// Component tokens point at roles, so they follow the dark theme and any rebrand by themselves.
+export const LAYERS = [
+  ['--ds-button-bg', '--ds-accent', 'Main button background'], ['--ds-button-text', '--ds-on-accent', 'Main button text'], ['--ds-button-bg-hover', '--ds-accent-deep', 'Main button on hover'],
+  ['--ds-button-radius', '--ds-radius-button', 'Button corners'], ['--ds-focus-ring', '--ds-accent', 'Keyboard focus ring'], ['--ds-danger-bg', '--ds-error', 'Destructive button'],
+  ['--ds-input-bg', '--ds-canvas', 'Field background'], ['--ds-input-border', '--ds-line-strong', 'Field border'], ['--ds-input-border-focus', '--ds-accent', 'Field border on focus'], ['--ds-input-radius', '--ds-radius-input', 'Field corners'],
+  ['--ds-card-bg', '--ds-canvas', 'Card background'], ['--ds-card-border', '--ds-line', 'Card border'], ['--ds-card-radius', '--ds-radius-card', 'Card corners'],
+  ['--ds-tag-radius', '--ds-radius-tag', 'Tag corners'], ['--ds-dialog-shadow', '--ds-shadow-3', 'Dialog shadow'], ['--ds-toast-shadow', '--ds-shadow-2', 'Toast shadow']
+];
+const layers = {};
+for (const [k, role] of LAYERS) if (!tokens[k] && tokens[role]) { layers[k] = 'var(' + role + ')'; tokens[k] = 'var(' + role + ')'; }
 
 // ---------- checks ----------
 const REQUIRED = ['--ds-canvas', '--ds-surface', '--ds-line', '--ds-ink', '--ds-ink-2', '--ds-brand', '--ds-accent', '--ds-font-display', '--ds-font-body', '--ds-font-label'];
@@ -198,7 +293,7 @@ for (const [path, s] of copyText) {
 let unconfirmed = 0;
 const srcs = JSON.stringify(DS).match(/"src":"(extracted|assumption|proposed)"/g) || [];
 unconfirmed = srcs.length;
-if (unconfirmed) find.push(unconfirmed + ' values are still tagged "To confirm", "Assumption" or "Proposed". The documents show them with a tag');
+if (unconfirmed) find.push(unconfirmed + ' values are still tagged "Extracted", "Assumption" or "Proposed", not yet chosen by you. The documents show them with a tag');
 
 const report = () => {
   console.log('\nChecks');
@@ -213,24 +308,127 @@ if (fail.length) {
 }
 if (flag('check')) process.exit(0);
 
+// ---------- W3C design tokens (2 Dec 2026) ----------
+// tokens.dtcg.json: the same values in the W3C Design Tokens format ($type and $value), which Figma plugins,
+// Tokens Studio and Style Dictionary read. Each colour carries its job and its reason as $description.
+function dtcg() {
+  const out = { $description: (DS.meta && DS.meta.name ? DS.meta.name + ' design tokens. ' : '') + 'Generated from tokens.css; edit that file, then run the generator again. Values in em (letter spacing) stay in tokens.css and tokens.json, because this format takes px or rem only.' };
+  const put = (path, tok) => { let o = out; path.slice(0, -1).forEach((p) => { o = o[p] = o[p] || {}; }); o[path[path.length - 1]] = tok; };
+  // Colours in the stable format (2025.10): a colour space, components from 0 to 1, and the hex as a fallback.
+  const colorOf = (h) => { const c = [1, 3, 5].map((i) => +(parseInt(h.slice(i, i + 2), 16) / 255).toFixed(4)); const o = { colorSpace: 'srgb', components: c, hex: h.slice(0, 7).toUpperCase() }; if (h.length === 9) o.alpha = +(parseInt(h.slice(7, 9), 16) / 255).toFixed(3); return o; };
+  const dim = (v) => { const m = String(v).trim().match(/^(-?[\d.]+)(px|rem)$/); return m ? { value: +m[1], unit: m[2] } : null; };
+  const named = Object.fromEntries((DS.colors || []).map((c) => [c.token, c]));
+  const R = DS.rationale || {};
+  // Layer 1, primitives: each named colour once, by its name (indigo, marigold...).
+  const slug = (x) => String(x).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  const prim = {};
+  for (const c of DS.colors || []) { const h = val(c.token); if (h && c.name && !Object.values(prim).includes(h)) prim[slug(c.name)] = h; }
+  for (const [n, h] of Object.entries(prim)) put(['primitive', 'color', n], { $type: 'color', $value: colorOf(h) });
+  const primOf = (h) => Object.keys(prim).find((n) => prim[n] === h);
+  // Layer 3, component tokens: aliases of the roles they point at.
+  const layerKeys = new Set(LAYERS.map((l) => l[0]));
+  for (const [k, role, what] of LAYERS) {
+    if (!tokens[k]) continue;
+    const m = String(tokens[k]).match(/^var\((--ds-[\w-]+)\)$/);
+    const target = m ? m[1].replace(/^--ds-/, '') : null;
+    const grp = /^(radius)-/.test(target || '') ? 'radius' : /^shadow-/.test(target || '') ? 'shadow' : 'color';
+    const ref = target ? '{' + (grp === 'color' ? 'color.' + target : grp + '.' + target.slice(grp.length + 1)) + '}' : null;
+    const typ = grp === 'radius' ? 'dimension' : grp === 'shadow' ? 'shadow' : 'color';
+    if (ref) put(['component', k.replace(/^--ds-/, '')], { $type: typ, $value: ref, $description: what });
+  }
+  for (const [k, v] of Object.entries(tokens)) {
+    const n = k.replace(/^--ds-/, '');
+    if (layerKeys.has(k)) continue;
+    const hx = toHex(v);
+    if (hx) {
+      // Layer 2, roles: a role whose colour is a named primitive points at it.
+      const c = named[k], p = primOf(hx);
+      put(['color', n], { $type: 'color', $value: p ? '{primitive.color.' + p + '}' : colorOf(hx), ...(c ? { $description: [c.name, c.role, c.why].filter(Boolean).join('. ') } : {}) });
+    } else if (/^font-/.test(n)) {
+      // One name, not a list: Figma's variables import takes a single family
+      // (as a text variable) and skips a list. The fallbacks go in the note.
+      const fams = v.split(',').map((s) => s.trim().replace(/^['"]|['"]$/g, ''));
+      put(['font', 'family', n.slice(5)], { $type: 'fontFamily', $value: fams[0], ...(fams.length > 1 ? { $description: 'Fallback: ' + fams.slice(1).join(', ') } : {}) });
+    } else if (/^weight-/.test(n) && /^\d+$/.test(v)) {
+      // Typed as number: Figma's import skips fontWeight in every form (tested 2 Dec 2026).
+      put(['font', 'weight', n.slice(7)], { $type: 'number', $value: +v, $description: 'Font weight' });
+    } else if (/^(size|tracking|space|radius|bp)-/.test(n) || /^(container|gutter)$/.test(n)) {
+      const d = dim(v), grp = n.split('-')[0];
+      const group = { size: ['font', 'size'], tracking: ['font', 'letterSpacing'], space: ['space'], radius: ['radius'], bp: ['breakpoint'] }[grp] || ['layout'];
+      const key = grp === n ? n : n.slice(grp.length + 1);
+      if (d) put(group.concat(key), { $type: 'dimension', $value: d, ...(R[group[0]] && R[group[0]].text ? { $description: R[group[0]].text } : {}) });
+    } else if (/^duration-/.test(n)) {
+      const m = v.match(/^([\d.]+)(ms|s)$/);
+      if (m) put(['motion', 'duration', n.slice(9)], { $type: 'duration', $value: { value: +m[1], unit: m[2] } });
+    } else if (n === 'ease') {
+      const m = v.match(/cubic-bezier\(([^)]+)\)/);
+      if (m) put(['motion', 'ease'], { $type: 'cubicBezier', $value: m[1].split(',').map(Number) });
+    } else if (/^shadow-/.test(n)) {
+      const layers = v.split(/,(?![^(]*\))/).map((s) => {
+        const m = s.trim().replace(/(^|\s)0(?=\s)/g, '$10px').match(/^(-?[\d.]+px)\s+(-?[\d.]+px)\s+([\d.]+px)(?:\s+(-?[\d.]+px))?\s+(.+)$/);
+        if (!m) return null;
+        const col = m[5].trim(), rg = col.match(/rgba?\(([^)]+)\)/);
+        let colour = toHex(col);
+        if (!colour && rg) { const p = rg[1].split(',').map((x) => +x); colour = '#' + p.slice(0, 3).map((x) => Math.round(x).toString(16).padStart(2, '0')).join('').toUpperCase() + (p.length > 3 ? Math.round(p[3] * 255).toString(16).padStart(2, '0').toUpperCase() : ''); }
+        return colour ? { color: colorOf(colour), offsetX: dim(m[1]), offsetY: dim(m[2]), blur: dim(m[3]), spread: dim(m[4] || '0px') } : null;
+      });
+      if (layers.every(Boolean)) put(['shadow', n.slice(7)], { $type: 'shadow', $value: layers.length > 1 ? layers : layers[0] });
+    }
+  }
+  return out;
+}
+
 // ---------- build the folder ----------
 mkdirSync(OUT, { recursive: true });
 if (resolve(FOUND) !== resolve(OUT, 'foundations')) cpSync(FOUND, join(OUT, 'foundations'), { recursive: true });
 // Write the status shades into the output tokens.css, so every page and asset can use them.
-if (Object.keys(shades).length) {
-  const block = GEN_START + '\n:root {\n' + Object.entries(shades).map(([k, v]) => '  ' + k + ': ' + v + ';').join('\n') + '\n}\n' + GEN_END + '\n';
-  writeFileSync(join(OUT, 'foundations/tokens.css'), css.trimEnd() + '\n\n' + block);
+{
+  const blockOf = (a, b, o, sel) => (Object.keys(o).length ? a + '\n' + (sel || ':root') + ' {\n' + Object.entries(o).map(([k, v]) => '  ' + k + ': ' + v + ';').join('\n') + '\n}\n' + b + '\n' : '');
+  // A matching [data-theme="light"] block lets any part of a dark page show the light values again.
+  const lightBack = Object.keys(dark).filter((k) => tokens[k]).map((k) => '  ' + k + ': ' + tokens[k] + ';').join('\n');
+  const darkBlock = Object.keys(dark).length ? DARK_START + '\n[data-theme="dark"] {\n' + Object.entries(dark).map(([k, v]) => '  ' + k + ': ' + v + ';').join('\n') + '\n}\n' + (lightBack ? '[data-theme="light"] {\n' + lightBack + '\n}\n' : '') + DARK_END + '\n' : '';
+  const blocks = blockOf(GEN_START, GEN_END, shades) + blockOf(DEF_START, DEF_END, defaults) + blockOf(LAYER_START, LAYER_END, layers, ':root, [data-theme]') + darkBlock;
+  if (blocks) writeFileSync(join(OUT, 'foundations/tokens.css'), css.trimEnd() + '\n\n' + blocks);
 }
 const tj = {};
 for (const [k, v] of Object.entries(tokens)) tj[k.replace(/^--ds-/, '')] = v;
 writeFileSync(join(OUT, 'foundations/tokens.json'), JSON.stringify({ $comment: 'Generated from tokens.css. Edit tokens.css, then run the generator again.', ...tj }, null, 2) + '\n');
-cpSync(join(KIT, '_system'), join(OUT, '_system'), { recursive: true });
+writeFileSync(join(OUT, 'foundations/tokens.dtcg.json'), JSON.stringify(dtcg(), null, 2) + '\n');
+// The Figma library builder (2 Dec 2026): one script Claude runs through the Figma connection (use_figma).
+// It carries the W3C tokens plus what Figma styles and components need: the type scale, status names and wording.
+if (only.includes('figma') && existsSync(join(KIT, 'figma/build-library.js'))) {
+  const C = DS.copy || {}, tk = dtcg();
+  const sizePath = (t) => 'font/size/' + String(t || '').replace(/^--ds-size-/, '');
+  const scale = (DS.typeScale || []).map((s) => ({ name: s.name, size: sizePath(s.token), font: s.font || 'body', line: s.line || 1.4, ...(s.weight ? { weight: s.weight } : {}) }));
+  const sizes = Object.keys((tk.font && tk.font.size) || {});
+  if (!scale.some((s) => s.name === 'Small') && sizes.includes('small')) scale.splice(scale.findIndex((s) => s.name === 'Body') + 1 || scale.length, 0, { name: 'Small', size: 'font/size/small', font: 'body', line: 1.5 });
+  if (!scale.some((s) => s.name === 'Label') && sizes.includes('label')) scale.push({ name: 'Label', size: 'font/size/label', font: 'label', line: 1.2 });
+  const KEYS = { '--ds-ok': 'ok', '--ds-warn': 'warn', '--ds-error': 'error', '--ds-info': 'info' }, DEF = { ok: 'Success', warn: 'Warning', error: 'Error', info: 'Info' };
+  const status = Object.entries(KEYS).filter(([t]) => tokens[t]).map(([t, k]) => { const c = (DS.colors || []).find((x) => x.token === t); return [k, (c && c.name) || DEF[k]]; });
+  const card = (C.cards && C.cards[0]) || [];
+  const data = {
+    name: (DS.meta && DS.meta.name) || 'Design system', tokens: tk, typeScale: scale, status,
+    labels: { primary: C.primaryAction || C.formAction || 'Continue', field: 'Email', placeholder: 'name@example.com', error: 'Add the part after the @, like name@example.com', cardTitle: card[0] || 'Card title', cardBody: card[1] || 'One idea per card, in a line or two.' }
+  };
+  mkdirSync(join(OUT, 'figma'), { recursive: true });
+  writeFileSync(join(OUT, 'figma/build-library.js'), '// ' + data.name + ': Figma library builder. Generated; run it with the Figma connection (use_figma), do not edit.\nconst DATA = ' + JSON.stringify(data) + ';\n\n' + readFileSync(join(KIT, 'figma/build-library.js'), 'utf8'));
+}
+// The dark theme as its own token set: the same names, the dark values (load it after the main set).
+if (DARK_ON) {
+  const dk = { $description: 'Dark theme for ' + ((DS.meta && DS.meta.name) || 'the brand') + '. Same names as tokens.dtcg.json; apply after it.' };
+  for (const k of Object.keys(Object.assign({}, dark, darkOwn))) { const h = darkVal(k); if (h) (dk.color = dk.color || {})[k.replace(/^--ds-/, '')] = { $type: 'color', $value: { colorSpace: 'srgb', components: [1, 3, 5].map((i) => +(parseInt(h.slice(i, i + 2), 16) / 255).toFixed(4)), hex: h } }; }
+  writeFileSync(join(OUT, 'foundations/tokens.dark.dtcg.json'), JSON.stringify(dk, null, 2) + '\n');
+  tj.dark = Object.fromEntries(Object.keys(Object.assign({}, dark, darkOwn)).map((k) => [k.replace(/^--ds-/, ''), darkOwn[k] || dark[k]]));
+  writeFileSync(join(OUT, 'foundations/tokens.json'), JSON.stringify({ $comment: 'Generated from tokens.css. Edit tokens.css, then run the generator again.', ...tj }, null, 2) + '\n');
+}
+cpSync(join(KIT, 'system'), join(OUT, 'system'), { recursive: true });
 mkdirSync(join(OUT, 'components'), { recursive: true });
 cpSync(join(KIT, 'components/components.css'), join(OUT, 'components/components.css'));
 
 const made = [];
 for (const o of only) {
   if (o === 'ai') continue;
+  if (o === 'figma') { if (existsSync(join(OUT, OUTPUTS[o].file))) made.push(o); continue; } // written with the tokens, above
   const f = OUTPUTS[o].file;
   mkdirSync(dirname(join(OUT, f)), { recursive: true });
   cpSync(join(KIT, f), join(OUT, f));
@@ -321,6 +519,41 @@ ${(V.samples || []).map((s) => '| ' + s.channel + ' | ' + s.copy + ' |').join('\
   made.push('ai');
 }
 
+// ---------- icons: the starter set as SVG files, drawn in the brand's ink (2 Dec 2026) ----------
+{
+  const box = { window: {} };
+  try { vm.runInNewContext(readFileSync(join(KIT, 'system/icons.js'), 'utf8'), box, { timeout: 1000 }); } catch (e) { /* no icons, no files */ }
+  const set = box.window.DS_ICONS || {};
+  if (Object.keys(set).length) {
+    mkdirSync(join(OUT, 'icons'), { recursive: true });
+    const ink = val('--ds-ink') || '#000000';
+    for (const [n, paths] of Object.entries(set)) writeFileSync(join(OUT, 'icons', n + '.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="' + ink + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + paths + '</svg>\n');
+  }
+}
+
+// ---------- manifest: which outputs exist, so the home page and its links only point to real pages ----------
+{
+  // The named colours with their light values, so the site can name them in either theme.
+  const prims = []; const seenP = new Set();
+  for (const c of DS.colors || []) { const h = val(c.token); if (h && c.name && !seenP.has(h)) { seenP.add(h); prims.push([c.name, h]); } }
+  writeFileSync(join(OUT, 'system/manifest.js'), 'window.DS_MADE = ' + JSON.stringify(Object.keys(OUTPUTS).filter((o) => existsSync(join(OUT, OUTPUTS[o].file)))) + ';\nwindow.DS_PRIMS = ' + JSON.stringify(prims) + ';\n');
+}
+
+// ---------- artifact.html: the same site as one page for a Claude artifact (2 Dec 2026) ----------
+// A Claude artifact loads styles only when they sit inside the page, wraps the page in its own <body>, and reserves
+// names that start with "_". So this page carries all the CSS itself, moves it into <head> before the site draws,
+// and is published with every other file at its own path (see the setup skill's Finish step).
+{
+  const rd = (f) => (existsSync(join(OUT, f)) ? readFileSync(join(OUT, f), 'utf8') : '');
+  const rx = /@import\s+url\((['"]?)[^)]*\1\)\s*;/g;
+  const tk = rd('foundations/tokens.css');
+  const imports = tk.match(rx) || [];
+  const styles = imports.join('\n') + '\n' + tk.replace(rx, '') + '\n' + rd('components/components.css') + '\n' + rd('system/doc.css');
+  writeFileSync(join(OUT, 'artifact.html'), '<title>' + String(M.name || 'Design system').replace(/[<&]/g, '') + ' design system</title>\n<meta name="claude:viewport-fit-sides" content="cover">\n<style>\n' + styles.replace(/<\/style/gi, '<\\/style') + '\n</style>\n' +
+    '<script>/* The page draws itself into <body>, so keep the styles safe in <head> first. */ document.querySelectorAll(\'body > style\').forEach((el) => document.head.appendChild(el)); document.body.dataset.doc = \'home\'; document.body.dataset.root = \'.\';</script>\n' +
+    ['foundations/brand.js', 'system/icons.js', 'system/manifest.js', 'system/render.js'].map((f) => '<script src="' + f + '"></script>').join('\n') + '\n');
+}
+
 // ---------- checklist and start page ----------
 mkdirSync(join(OUT, 'checks'), { recursive: true });
 writeFileSync(join(OUT, 'checks/CHECKLIST.md'), `# Checks: ${M.name}
@@ -337,20 +570,21 @@ ${find.length ? '\n## Notes to decide\n' + find.map((f) => '- [ ] ' + f).join('\
 - [ ] Readability: every piece of text, including coloured and accent words, passes 4.5:1 on what is behind it (3:1 for large text)
 - [ ] Copy: hyphens only, sentence case, no banned words
 - [ ] Checked on desktop and at 390px, with no sideways scroll
-- [ ] Anything tagged "To confirm", "Assumption" or "Proposed" is approved or removed
+- [ ] Anything tagged "Extracted", "Assumption" or "Proposed" is chosen by you or removed
 `);
 
 const has = (o) => existsSync(join(OUT, OUTPUTS[o].file));
 const rows = Object.entries(OUTPUTS).filter(([k]) => has(k)).map(([k, v]) => '| `' + v.file + '`' + (v.pdf ? ' and `.pdf`' : '') + ' | ' + v.what + ' |').join('\n');
 writeFileSync(join(OUT, 'START-HERE.md'), `# ${M.name} design system
 
-Made with the Design System Toolkit (free, by Designers Who Build). Open any \`.html\` file in a browser. They all read the same two files, so they always agree.
+Made with the Design System Toolkit (free, by Designers Who Build). Open \`index.html\` first: it is the design system home, with a menu to every part. Any \`.html\` file opens in a browser, and they all read the same two files, so they always agree.
 
 ## What is in this folder
 | File | What it is |
 |---|---|
 | \`foundations/tokens.css\` | Every value: colours, type, space, corners, motion |
 | \`foundations/tokens.json\` | The same values, for design tools and code |
+| \`foundations/tokens.dtcg.json\` | The same values in the W3C design tokens format, for Figma plugins, Tokens Studio and Style Dictionary |
 | \`foundations/brand.js\` | Words, rules and voice |
 | \`foundations/${L.file || 'logo/'}\` | The master logo, unchanged |
 | \`components/components.css\` | Working components that read the tokens |
@@ -386,7 +620,7 @@ if (!flag('no-pdf')) {
 // Read those adjustments back so the owner sees them, and so a wrong adjustment cannot hide.
 const adjustments = [];
 if (chrome && !flag('no-pdf')) {
-  for (const o of made.filter((x) => x !== 'ai')) {
+  for (const o of made.filter((x) => x !== 'ai' && x !== 'figma')) {
     try {
       const dom = execFileSync(chrome, ['--headless=new', '--disable-gpu', '--window-size=1400,1000', '--virtual-time-budget=15000', '--allow-file-access-from-files', '--dump-dom', pathToFileURL(join(OUT, OUTPUTS[o].file)).href], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 120000, maxBuffer: 64 * 1024 * 1024 });
       for (const m of dom.matchAll(/<[^>]*data-contrast-fixed="([^"]+)"[^>]*>([^<]{0,40})/g)) {
@@ -406,7 +640,7 @@ if (adjustments.length) {
 } else if (chrome && !flag('no-pdf')) console.log('\nReadability: every piece of text passed without adjustment');
 
 console.log('\nMade in ' + OUT);
-console.log('  foundations  tokens.css, tokens.json, brand.js, ' + (L.file || 'logo'));
+console.log('  foundations  tokens.css, tokens.json, tokens.dtcg.json, brand.js, ' + (L.file || 'logo'));
 console.log('  components   components.css');
 for (const o of made) console.log('  ' + o.padEnd(12) + OUTPUTS[o].file);
 for (const p of pdfs) console.log('  pdf          ' + p);

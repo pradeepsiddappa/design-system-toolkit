@@ -8,7 +8,7 @@ argument-hint: "[add <output> | sample <name>]"
 
 You guide the user through five short steps, then build their design system with the generator in this skill's `scripts/` folder. The user is often a designer or founder, not a developer: use plain words, one step at a time, and never show them code unless they ask.
 
-**The key rule:** you only ever write two files, `foundations/tokens.css` (the values) and `foundations/brand.js` (the words and rules). The templates in `kit/` do all the layout. Never write or edit the HTML documents, `kit/_system/*` or `components.css` for a brand.
+**The key rule:** you only ever write two files, `foundations/tokens.css` (the values) and `foundations/brand.js` (the words and rules). The templates in `kit/` do all the layout. Never write or edit the HTML documents, `kit/system/*` or `components.css` for a brand.
 
 Files in this skill (paths are relative to this SKILL.md):
 - `examples/<name>/foundations/` - four finished brands: `dhanak`, `lumen-health` and `fieldnote-studio` (made-up samples) and `designers-who-build` (a real one). Copy their shape exactly.
@@ -24,11 +24,11 @@ Build a sample brand so they can see the full result before using their own:
 node <this skill folder>/scripts/generate.mjs --sample <name>
 ```
 
-This makes `./sample-<name>/`. Samples: `dhanak` (a UPI payment app: indigo and marigold, app screens first), `lumen-health` (a family clinic: soft, round, calm blue), `fieldnote-studio` (a design studio: black and lime, square, sharp). Open `sample-<name>/guidelines/guidelines.html` for them, then offer to start on their own brand. A sample can also be the starting point: copy its `foundations/` into their folder and change it with them.
+This makes `./sample-<name>/`. Samples: `dhanak` (a UPI payment app: indigo and marigold, app screens first), `lumen-health` (a family clinic: soft, round, calm blue), `fieldnote-studio` (a design studio: black and lime, square, sharp). Open `sample-<name>/index.html` for them (the design system home, with a menu to every part), then offer to start on their own brand. A sample can also be the starting point: copy its `foundations/` into their folder and change it with them.
 
 ## If the user typed `add <output>`
 
-They already have a design system. Find the folder (default `./my-design-system`, or ask), then run step 5 with `--only <output>` and skip the other steps. Outputs: `guidelines`, `playbook`, `components`, `one-page`, `slides`, `onboarding`, `ai`.
+They already have a design system. Find the folder (default `./my-design-system`, or ask), then run step 5 with `--only <output>` and skip the other steps. Outputs: `guidelines`, `playbook`, `components`, `one-page`, `slides`, `onboarding`, `ai`, `figma`.
 
 ## Step 0: Choose what to make
 
@@ -36,12 +36,13 @@ If they have not seen the result yet, first offer a sample: "Want to see a finis
 
 Ask one multiple-choice question that allows several answers (use the AskUserQuestion tool with `multiSelect: true` if you have it; otherwise list the options numbered and ask them to reply with numbers, such as "1, 3"):
 
-1. **Brand guidelines and playbook** (`guidelines,playbook`): the full document and how to use it per channel, as web pages and PDFs
-2. **Component sheet** (`components`): buttons, fields, cards and more, as working HTML for developers
+1. **Brand guidelines, playbook and decisions** (`guidelines,playbook,decisions`): the full document, how to use it per channel, and a decisions page that gives every choice, why it was made, and the token and code to use it (designers and developers read the same page)
+2. **Component sheet** (`components`): buttons, fields, cards and more, as working HTML for developers, with their states (hover, focus, pressed, disabled, error) and when to use each
 3. **Quick set** (`one-page,slides,onboarding`): one printable page, six slides, a first-day page
 4. **AI files** (`ai`): an agent brief and voice file, so any AI makes on-brand assets
+5. **Figma library** (`figma`): the same system inside Figma, the way designers expect a kit: variables that only show up in the right pickers, text styles, shadow styles, and Button, Tag, Input and Card with their variants (hover, pressed, focus, disabled, error). Needs the Figma connection in Claude Code to build it
 
-Say that the foundations (tokens, logo, brand file, checks) are always included, and that they can add any output later with `/ds-toolkit:setup add slides`. If they say "everything", use all four.
+Say that the foundations (tokens, logo, brand file, checks) and the design system home (`index.html`, one site with a side menu to every part) are always included, and that they can add any output later with `/ds-toolkit:setup add slides`. If they say "everything", use all five.
 
 Also ask where to put it. Default: `./my-design-system` in the current folder.
 
@@ -65,6 +66,8 @@ Read `reference/brand-js-guide.md` and the example closest to their brand in `ex
 - `<out>/foundations/brand.js`: same shape as the example. Fill each field from their material.
 
 For every `brand` and `palette` colour (except `default` ones), also write `why`: one line on where the colour comes from and the job that makes it right, with its own `whySrc` tag. Use only what the logo and material show or state; if they are silent, say what the colour does and tag the reason `proposed`. This is the answer when someone asks "why this blue?".
+
+Also write `rationale` in `brand.js`: one plain line each on why the type scale, spacing, corners, shadows, motion, layout and button levels are the way they are (keys `type`, `space`, `radius`, `elevation`, `motion`, `layout`, `buttons`, `status`), each with its own `src`. Use only what the material and the owner say: if they are silent, leave the key out and the decisions page shows the toolkit's own reason, tagged Default. Never invent research, user numbers or history. If the brand has its own shadows or breakpoints, set `--ds-shadow-1` to `-3` and `--ds-bp-phone`, `-tablet`, `-desktop` in tokens.css; otherwise the generator adds starting values.
 
 Status colours (`--ds-ok`, `--ds-warn`, `--ds-error`, `--ds-info`) are the brand's own too: pick them to suit the palette. Three rules: the warning colour is a bright amber or yellow that dark text reads on (4.5:1 or more), like a road sign; the error colour is the only colour that marks danger; and no brand or palette colour should look like a status colour. If the brand has a red, orange or green that sits close to error, warning or success, keep that brand colour for marketing and charts, never on buttons or status messages, and choose a status colour that clearly differs. You only set the four status colours: the generator works out each one's light background, text, border and text-on colour (`--ds-error-bg`, `--ds-error-text`, `--ds-error-border`, `--ds-on-error`, and so on). Set any of those yourself only if the brand material gives them.
 
@@ -107,7 +110,13 @@ node <this skill folder>/scripts/generate.mjs --out <out> --only <chosen outputs
 ## Finish
 
 Tell them in a few lines:
-- What was made, by folder, and which file to open first (`START-HERE.md`, then `guidelines/guidelines.pdf` or `.html`).
-- On a Mac, offer to open the guidelines: `open <out>/guidelines/guidelines.html`.
+- What was made, by folder, and which file to open first: `index.html`, the design system home, which links to every part.
+- The site has a Token layers page (named colours, roles, component tokens). Dark mode is off in this version: it comes back only if they write their own `[data-theme="dark"]` block, or with the generator's `--dark` option.
+- The site also has a Patterns page (form, empty, error, loading, confirm, success), an Icons page with SVG files in `icons/`, and anatomy and accessibility notes on every component. For an icon family beyond the starter set, name it in `icons.set`.
+- For a team of designers and developers: `guidelines/decisions.html` explains every choice and the token to use, and `foundations/tokens.dtcg.json` imports into Figma as variables (Variables, then Import) and into code (Style Dictionary).
+- On a Mac, offer to open the home page: `open <out>/index.html`.
+- If you have an Artifact tool (in Claude Code or the Claude app), offer a private link to share the whole site: publish `<out>/artifact.html` as the page, with every other file in `<out>` (except `index.html` and `artifact.html`) in `files` at its own path, relative to `<out>`. Give the page the title "<brand> design system". The link starts private; the owner shares it from the page's Share menu. Say that the PDFs and other files open from the menu but cannot be downloaded from inside an artifact.
+- If they chose the Figma library and the Figma connection is there (a `use_figma` tool; if it says it needs a sign-in, ask them to sign in through `/mcp`): offer to build it now. Ask for the link to a Figma Design file they can edit (a new file is best; the free Starter plan allows only 3 files, so they may need to use one they have). Load the Figma `figma-use` skill first, as that connection requires, then run the whole of `figma/build-library.js` as the code of one `use_figma` call on that file. It makes or updates a variable collection named after the brand (each variable only offered where it fits: colours in fill and stroke pickers, spacing in gaps, radii in corners; the raw named colours are hidden from pickers but still feed the roles; developers see the CSS name, such as `var(--ds-accent)`), text styles from the type scale, `shadow/1` to `shadow/3` effect styles, and a Components page. It is safe to run again: it updates by name and leaves existing components alone. Report what it returns (counts, any font it could not find), take one screenshot of the Components frame it names, and tell them how to use it: select a layer, then pick a variable from the four-dots icon next to Fill, or a text style from Typography.
+- If they use Figma without the connection: in a Figma Design file, open Variables (left toolbar), choose Import and pick `foundations/tokens.dtcg.json`. Colours, font families and weights, sizes, spacing, corners, layout, motion times and breakpoints come in as variables, with component tokens pointing at roles and roles pointing at the named colours. Shadows and the easing curve stay out (Figma variables cannot hold them), so make the shadows as Figma effect styles from the Decisions page. Suggest they try it in a new file first.
 - How to change something later: edit a value in `tokens.css`, reopen the pages, or run `/ds-toolkit:setup add <output>`.
 - Any notes from the checks that still need their decision.

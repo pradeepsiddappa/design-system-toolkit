@@ -6,6 +6,12 @@ Everything in a design system is drawn from two files in `foundations/`. Copy th
 
 CSS variables on `:root`. Keep every name the example uses, because the templates and `components.css` read them by name.
 
+Optional, added by the generator with starting values when missing: shadows `--ds-shadow-1` (cards at rest), `--ds-shadow-2` (menus and toasts) and `--ds-shadow-3` (dialogs), tinted with the ink colour, and breakpoints `--ds-bp-phone` (390px), `--ds-bp-tablet` (768px) and `--ds-bp-desktop` (1280px). Set any of them yourself to override.
+
+**Dark theme (off in this version).** Only when the brand writes its own `[data-theme="dark"]` block, or the generator runs with `--dark`, the generator works out a dark theme from the light values (the ink becomes the ground, the canvas becomes the text, the accent is lightened only if it stops standing out, status shades are recomputed) and writes it as a `[data-theme="dark"]` block. To choose your own dark values, add your own `[data-theme="dark"] { ... }` block in tokens.css: anything you set there wins. Hex values only, so they can be checked.
+
+**Component tokens.** The third token layer: `--ds-button-bg`, `--ds-button-text`, `--ds-input-border`, `--ds-card-radius` and others, each pointing at a role (`var(--ds-accent)` and so on). The generator adds them; set one yourself to change a single component.
+
 | Required | What it is |
 |---|---|
 | `--ds-canvas` | Page background |
@@ -38,7 +44,7 @@ One object, `window.DS`. Plain text only: no HTML. Two marks are allowed: `` `co
 | `traits[]` | `{ name, means, isNot, example }`, three to five | yes |
 | `pillars[]` | `{ name, covers, src }` | no |
 | `voice` | `oneLine`, `weAre[[are, areNot]]`, `tone[[context, tone, example]]`, `rules[]`, `banned[]`, `samples[{ channel, copy, src }]` | oneLine, rules |
-| `copy` | Lines used in the sample screens and posts: `heroHeadline`, `heroLede`, `primaryAction`, `secondaryAction`, `navLinks[]`, `cards[[label, title]]`, `socialLine`, `cardTitle`, `cardLine`, `emailSubject`, `emailBody`, `emailAction`, `emptyState`, `error`, `footer`, `bannerLine` | yes |
+| `copy` | Lines used in the sample screens and posts: `heroHeadline`, `heroLede`, `primaryAction`, `secondaryAction`, `navLinks[]`, `cards[[label, title]]`, `socialLine`, `cardTitle`, `cardLine`, `emailSubject`, `emailBody`, `emailAction`, `emptyState`, `emptyAction`, `formTitle`, `formAction`, `error`, `footer`, `bannerLine` | yes |
 | `graphics` | `{ motif, why, photos[], src }`. `motif` is `arcs`, `blobs`, `grid`, `dots`, `stripes`, `rays` or `none`: decorative backgrounds drawn from the palette for posts, covers and banners, kept away from text. `photos` are paths inside foundations, such as `images/shop.jpg`, used on announcement posts | no (default `blobs`) |
 | `colors[]` | `{ token, name, role, group, src, note, why, whySrc }`. `group` is `brand`, `ground`, `text`, `palette` or `status`. `role` is the colour's job in about six words ("The pay button", "Failed or destructive"); it shows as a sentence under the colour name, so put longer guidance in `colorRules`. Every token named here must be set in tokens.css. `why` is one plain line on why this colour, for every `brand` and `palette` colour except `default` ones: where it comes from (the logo, the material, the owner) and the job that makes it right. `whySrc` tags the reason itself, like `src` (the owner may confirm a colour but not the reason the AI gave). Never invent history: no dates, research or meanings the material does not state | yes |
 | `colorRules` | `ratio`, `accent`, `gradient`, `documents` | no |
@@ -48,6 +54,8 @@ One object, `window.DS`. Plain text only: no HTML. Two marks are allowed: `` `co
 | `typeScale[]` | `{ name, token, font, line, weight }`, `font` is `display`, `body` or `label` | yes |
 | `typeRules[]`, `layout[]`, `surfaces`, `elevation`, `motion[]`, `icons`, `imagery[]` | As in the example | no |
 | `components` | One rule each for `buttons`, `cards`, `inputs`, `tags`, `nav` | no |
+| `componentUsage` | Optional overrides for the components page, `{ <key>: { use, avoid } }`, keys `buttons`, `danger`, `fields`, `choices`, `tags`, `cards`, `notes`, `nav`, `table`, `dialog`. Without them the page shows the toolkit's own lines | no |
+| `rationale` | Why the system is built this way, for the decisions page: `{ <key>: { text, src } }`, keys `type`, `space`, `radius`, `elevation`, `motion`, `layout`, `buttons`, `status`, `dark`, `layers`. One plain line each, from the material or the owner only. A missing key shows the toolkit's reason, tagged Default | no |
 | `accessibility[]`, `darkMode`, `governance[]`, `recipes[]` | As in the example | no |
 | `playbook` | One entry per channel (`website`, `social`, `product`, `email`, `documents`, `print`), each `{ lede, rules[] }` | no |
 | `gaps[]`, `decisions[]` | Plain sentences: what the material does not say, and what the owner must decide | gaps |
@@ -60,8 +68,8 @@ Every value that could be wrong carries `src`:
 
 | Tag | Shown as | Use when |
 |---|---|---|
-| `buyer` | Confirmed | The owner gave or confirmed it |
-| `extracted` | To confirm | You read it from the logo or material |
+| `buyer` | From you | The owner gave it or chose it |
+| `extracted` | Extracted | You read it from the logo or material |
 | `default` | Default | A toolkit starting value |
 | `assumption` | Assumption | The material is silent |
 | `proposed` | Proposed | Your recommendation, waiting for a decision |

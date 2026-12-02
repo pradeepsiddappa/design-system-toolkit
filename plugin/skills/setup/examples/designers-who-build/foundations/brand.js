@@ -18,7 +18,7 @@ window.DS = {
     updated: '18 Nov 2026',
     owner: 'Pradeep Siddappa',
     status: 'Sample for testing. Not an approved brand document.',
-    style: 'tinted' // tinted, editorial, ink, bold or calm. See kit/_system/doc.css
+    style: 'tinted' // tinted, editorial, ink, bold or calm. See kit/system/doc.css
   },
 
   logo: {

@@ -1,6 +1,6 @@
 # Design System Toolkit
 
-A set-up wizard for Claude Code that turns your logo and brand notes into a full design system: brand guidelines, a playbook, working components styled in your brand, a one-page summary, six slides, an onboarding page, and an agent brief so any AI makes on-brand work. Every page checks that its text is readable.
+A set-up wizard for Claude Code that turns your logo and brand notes into a full design system, opening on one home page with a menu to every part: brand guidelines, a playbook, a decisions page (every choice, why, and the token to use), working components styled in your brand with their states, a one-page summary, six slides, an onboarding page, an agent brief so any AI makes on-brand work, and a Figma library (variables, text and shadow styles, components with their states) built through your Figma connection. Every page checks that its text is readable.
 
 Install from a terminal (Claude Code 2.1.275 or later):
 
@@ -20,7 +20,8 @@ So you know exactly what happens on your computer:
 - **It writes only inside your design system folder** (by default `./my-design-system`): the two source files, the pages, the PDFs and the assets you ask for.
 - **It runs two small Node.js scripts that come with it,** with no packages to install: `generate.mjs` builds and checks your folder, and `snap.mjs` checks a single asset and saves a picture of it.
 - **It opens Google Chrome on your computer, in the background,** if you have it installed, to print the PDFs and take the pictures. Without Chrome, everything else still works and you print from your browser instead.
-- **Its pages load fonts from Google Fonts** (fonts.googleapis.com and fonts.gstatic.com), as any web page using Google Fonts does. That is the only network request it makes.
+- **Only if you choose the Figma library,** it uses your own Figma connection in Claude Code to write to the one Figma file you give it, and nowhere else.
+- **Its pages load fonts from Google Fonts** (fonts.googleapis.com and fonts.gstatic.com), as any web page using Google Fonts does. That is the only network request the pages make.
 - **It sends nothing anywhere else.** There is no tracking, no account and no data collection. Your logo and notes go only to the AI you are already using, under your own account.
 
 MIT licence. Made by Pradeep Siddappa, Designers Who Build.

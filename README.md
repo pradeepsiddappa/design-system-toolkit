@@ -2,7 +2,7 @@
 
 Your logo in, your design system out.
 
-A free plugin for Claude Code that turns your logo and brand notes into a full design system: brand guidelines, a playbook, working components, slides, a one-page summary, a first-day page, and a brief any AI can follow to make on-brand work.
+A free plugin for Claude Code that turns your logo and brand notes into a full design system, opening on one home page with a menu to every part: brand guidelines, a playbook, a decisions page that explains every choice to designers and developers, working components with their states, slides, a one-page summary, a first-day page, a brief any AI can follow to make on-brand work, and a Figma library with variables, styles and components.
 
 You answer a few questions. The AI writes two small files. Fixed templates do the design, so the result looks finished, and every page checks its own text is readable.
 
@@ -30,7 +30,7 @@ Or inside Claude Code:
 
 ```
 /plugin marketplace add pradeepsiddappa/design-system-toolkit
-/plugin install ds-toolkit@designers-who-build
+/plugin install ds-toolkit@ds-toolkit
 ```
 
 Then type `/ds-toolkit:setup`. To build a sample instead, type `/ds-toolkit:setup sample dhanak` (or `lumen-health`, `fieldnote-studio`).
@@ -39,11 +39,11 @@ You need Node 18 or later (Claude Code already does). Google Chrome is used to s
 
 ## What the wizard asks
 
-1. **What to make.** Pick any of: guidelines and playbook, the component sheet, the quick set (one page, slides, onboarding), the AI files. The foundations are always included.
+1. **What to make.** Pick any of: guidelines, playbook and decisions, the component sheet, the quick set (one page, slides, onboarding), the AI files, the Figma library. The foundations and the home page are always included.
 2. **Your logo.** Any format. A vector file (SVG, PDF, AI, EPS) is best. You confirm you own it.
 3. **Your brand material.** A brand PDF, a deck, website text, notes, or nothing at all.
 4. **Confirm.** It shows the colours, fonts and voice it found, each tagged with where it came from. You accept or change them, and rewrite three sample lines in your own words.
-5. **Build.** It checks everything, then makes the folder.
+5. **Build.** It checks everything, then makes the folder. At the end it offers a private link to share the site (a Claude artifact) and, if you chose it, builds the Figma library.
 
 Add something later with `/ds-toolkit:setup add slides`.
 
@@ -52,12 +52,16 @@ Add something later with `/ds-toolkit:setup add slides`.
 ```
 my-design-system/
   START-HERE.md
-  foundations/   tokens.css, tokens.json, brand.js, your logo
-  guidelines/    guidelines and playbook, as web pages and PDFs
-  components/    components.css and a live component sheet
+  index.html     the design system home: one site with a side menu, every part on its own page
+  icons/         a starter set of icons as SVG files, in your brand's ink
+  foundations/   tokens.css (in three layers), tokens.json, tokens.dtcg.json (W3C format), brand.js, your logo
+  guidelines/    guidelines, playbook and decisions, as web pages and PDFs
+  components/    components.css and a live component sheet, with states and when to use each
   quick/         one-page summary, six slides, onboarding page
   ai/            agent-brief.md and voice.md, for any AI making an asset
+  figma/         build-library.js, the script Claude runs to build your Figma library
   checks/        CHECKLIST.md
+  artifact.html  the site as one page, for sharing as a Claude artifact link
 ```
 
 - **Components** come styled in your brand: buttons, fields, dropdowns, checkboxes, switches, tags, cards, notes, navigation, tabs, tables, avatars, toasts and dialogs.
@@ -65,7 +69,18 @@ my-design-system/
 - **Readable by rule.** Every piece of text must reach 4.5:1 contrast on what is behind it (3:1 for large text). The pages fix coloured words that fall short, and say so.
 - **Status colours that behave.** Success, warning, error and info come from your brand, each with a light background, text and border worked out for you. Warning always takes dark text, only the error colour marks danger, and a destructive button is included. If one of your brand colours looks like a status colour, the checks say so.
 - **Every colour has a reason.** The colour page says why each brand colour was chosen, in one line, and where that reason came from, so "why this blue?" always has an answer.
-- **Honest.** Values the AI was unsure about are tagged "To confirm", "Assumption" or "Proposed" until you approve them. Nothing about your business is invented: gaps are listed instead.
+- **Honest.** Every value says where it came from: "From you", "Extracted" from your logo or material, "Proposed" by the AI, an "Assumption" or a toolkit "Default". Anything not from you stays tagged until you decide. Nothing about your business is invented: gaps are listed instead.
+
+## Your design system in Figma
+
+Two ways, depending on what you have:
+
+- **With the Figma connection in Claude Code** (pick "Figma library" in step 1): the wizard asks for a link to a Figma Design file you can edit and builds, in one go, a variable collection named after your brand (each colour, size and font only offered where it fits, with its CSS name shown to developers), text styles, shadow styles, and a Components page with Button, Tag, Input and Card and their states (hover, pressed, focus, disabled, error). Every component is drawn from the variables, so changing a colour changes them all. Sign in to Figma once with `/mcp`. The free Figma plan limits how many requests Claude can make a day; one build fits easily.
+- **Without it:** in any Figma Design file, open Variables, choose Import and pick `foundations/tokens.dtcg.json`. Colours, fonts, sizes, spacing, corners and breakpoints come in as variables, linked in three layers. Shadows stay out (Figma variables cannot hold them): make them as effect styles from the Decisions page.
+
+## Share it
+
+Open `index.html` by double-clicking it: the whole site works from the folder, no server needed. To send it to someone, zip the folder, or say yes when the wizard offers a private Claude artifact link (you choose who can open it from its Share menu).
 
 ## Where AI is used, and where it is not
 
@@ -73,7 +88,7 @@ my-design-system/
 |---|---|
 | **The AI** (Claude, or the AI you use) | Reads your logo and notes. Drafts the colours, fonts, voice and rules into two small files, tagging each value with where it came from. Proposes fixes when something fails a check |
 | **The toolkit** (no AI) | Fixed templates lay out every page, the same way every time. Scripts check the files, contrast and copy, and print the PDFs |
-| **You** | Confirm you own the logo. Accept or change every value. Rewrite three lines in your own words. Decide anything still marked "To confirm" |
+| **You** | Confirm you own the logo. Accept or change every value. Rewrite three lines in your own words. Decide anything still marked "Extracted", "Proposed" or "Assumption" |
 
 The AI drafts. The toolkit builds and checks. You decide.
 
@@ -99,6 +114,7 @@ It reads your brief, voice and tokens, makes the asset as an HTML file in `asset
 | Only need slides for a pitch | Pick the quick set in step 1 |
 | Make a social post on brand | "Read ai/agent-brief.md and make an Instagram post about splitting the bill" |
 | Hand off to a developer | Give them `foundations/tokens.css` and `components/components.css` |
+| Hand off to a designer | Build the Figma library, or import `foundations/tokens.dtcg.json` into Figma |
 | Change a brand colour | Edit one line in `tokens.css`, then reopen the pages |
 | Welcome a new teammate | Send them `quick/onboarding.html` |
 | Do it for clients | One folder per client, same steps |
@@ -122,7 +138,8 @@ So you know exactly what happens on your computer:
 - **It writes only inside your design system folder** (by default `./my-design-system`): the two source files, the pages, the PDFs and the assets you ask for.
 - **It runs two small Node.js scripts that come with it,** with no packages to install: `generate.mjs` builds and checks your folder, and `snap.mjs` checks a single asset and saves a picture of it.
 - **It opens Google Chrome on your computer, in the background,** if you have it installed, to print the PDFs and take the pictures. Without Chrome, everything else still works and you print from your browser instead.
-- **Its pages load fonts from Google Fonts** (fonts.googleapis.com and fonts.gstatic.com), as any web page using Google Fonts does. That is the only network request it makes.
+- **Only if you choose the Figma library,** it uses your own Figma connection in Claude Code to write to the one Figma file you give it, and nowhere else.
+- **Its pages load fonts from Google Fonts** (fonts.googleapis.com and fonts.gstatic.com), as any web page using Google Fonts does. That is the only network request the pages make.
 - **It sends nothing anywhere else.** There is no tracking, no account and no data collection. Your logo and notes go only to the AI you are already using, under your own account.
 
 ## Help

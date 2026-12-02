@@ -1,6 +1,6 @@
 /* Helpers for any asset made from the design system (a post, a banner, a page section).
    Load after tokens.css, components.css and brand.js:
-     <script src="../_system/asset.js"></script>
+     <script src="../system/asset.js"></script>
    In the asset's HTML:
      <img data-ds-logo alt="...">                       the master logo, as it is (data-ds-logo="dark" for the on-dark file)
      <div data-ds-motif data-ground="--ds-brand">         the brand's background shapes (graphics.motif), sized to the box
@@ -11,7 +11,7 @@
 (function () {
   'use strict';
   const me = document.currentScript && document.currentScript.src;
-  const ROOT = me ? me.replace(/_system\/asset\.js.*$/, '') : '../';
+  const ROOT = me ? me.replace(/_?system\/asset\.js.*$/, '') : '../';
 
   function start() {
     const DS = window.DS || {};

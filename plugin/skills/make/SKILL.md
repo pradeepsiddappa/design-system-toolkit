@@ -13,7 +13,7 @@ The user has a design system folder (default `./my-design-system`, or ask). They
 - `foundations/brand.js`: words, `copy`, `graphics.motif`, `graphics.photos`, logo rules.
 - `foundations/tokens.css`: the only colours, fonts, sizes and corners you may use.
 
-If the folder has no `_system/asset.js`, run the setup generator once to refresh it: `node <setup skill folder>/scripts/generate.mjs --out <folder> --only ai`.
+If the folder has no `system/asset.js`, run the setup generator once to refresh it: `node <setup skill folder>/scripts/generate.mjs --out <folder> --only ai`.
 
 ## 2. Ask only what you need
 If the request is clear, go. Otherwise ask at most two short questions: what it is about (the message, the date, the offer), and where it goes, if the format is not obvious. Never invent facts, prices, dates, numbers or quotes. Use the user's words, the brand's `copy`, or ask.
@@ -31,7 +31,7 @@ Save to `<folder>/assets/<short-name>.html`. Use this shell:
 <link rel="stylesheet" href="../foundations/tokens.css">
 <link rel="stylesheet" href="../components/components.css">
 <script src="../foundations/brand.js"></script>
-<script src="../_system/asset.js"></script>
+<script src="../system/asset.js"></script>
 <style>
   body { margin: 0; }
   .asset { width: 1080px; height: 1080px; box-sizing: border-box; font-family: var(--ds-font-body); color: var(--ds-ink); }

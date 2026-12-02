@@ -16,6 +16,17 @@
       return;
     }
 
+    // ---------- theme (2 Dec 2026) ----------
+    // The design system site (index.html) can show the dark theme; the documents and PDFs stay light.
+    let THEME = '';
+    try { THEME = DOC === 'home' ? localStorage.getItem('ds-theme') || '' : ''; } catch (e) { /* no storage, light */ }
+    // The Colour page always shows the named colours in the light theme; the Dark mode page shows the dark values.
+    const COLOUR_PAGE = DOC === 'home' && decodeURIComponent(location.hash.slice(1)) === 'colour';
+    if (COLOUR_PAGE) THEME = '';
+    if (THEME === 'dark') document.documentElement.dataset.theme = 'dark';
+    else if (DOC === 'home' && !THEME && !COLOUR_PAGE && document.documentElement.dataset.theme === 'dark') THEME = 'dark';
+    if (COLOUR_PAGE) document.documentElement.dataset.theme = 'light';
+
     // ---------- reading tokens ----------
     const cs = getComputedStyle(document.documentElement);
     const raw = (t) => (t && t.startsWith('--') ? cs.getPropertyValue(t).trim() : t);
@@ -43,7 +54,14 @@
     // A light accent (such as lime) cannot be text on a light page, so accent phrases become a highlighter mark.
     if (!hasGradient && ratio('--ds-accent', '--ds-canvas') < 3) document.documentElement.classList.add('ds-accent-light');
     document.documentElement.style.setProperty('--on-brand', raw('--ds-on-brand') || on('--ds-brand'));
-    if (DS.meta && DS.meta.paper === 'canvas') document.documentElement.style.setProperty('--doc-paper', 'var(--ds-canvas)');
+    if ((DS.meta && DS.meta.paper === 'canvas') || THEME === 'dark') document.documentElement.style.setProperty('--doc-paper', 'var(--ds-canvas)');
+    // Reads a token's value in the dark theme, through a hidden element that carries data-theme="dark".
+    const darkProbe = document.createElement('i'); darkProbe.dataset.theme = 'dark'; darkProbe.style.display = 'none'; document.documentElement.appendChild(darkProbe);
+    const darkRaw = (t) => getComputedStyle(darkProbe).getPropertyValue(t).trim();
+    // And the light value, through an element that carries data-theme="light" (the generator writes that block too).
+    const lightProbe = document.createElement('i'); lightProbe.dataset.theme = 'light'; lightProbe.style.display = 'none'; document.documentElement.appendChild(lightProbe);
+    const lightRaw = (t) => getComputedStyle(lightProbe).getPropertyValue(t).trim() || raw(t);
+    const HAS_DARK = !!darkRaw('--ds-canvas') && darkRaw('--ds-canvas').toLowerCase() !== lightRaw('--ds-canvas').toLowerCase();
     document.documentElement.style.setProperty('--on-accent', raw('--ds-on-accent') || on('--ds-accent'));
     // ?style=editorial in the address bar previews another style without editing brand.js
     body.dataset.style = new URLSearchParams(location.search).get('style') || (DS.meta && DS.meta.style) || 'tinted';
@@ -54,7 +72,7 @@
     const plain = (s) => String(s == null ? '' : s).replace(/\*/g, '');
     const list = (items) => (items && items.length ? '<ul>' + items.map((i) => '<li>' + fmt(i) + '</li>').join('') + '</ul>' : '');
     const table = (head, rows) => '<table class="t"><thead><tr>' + head.map((h) => '<th>' + esc(h) + '</th>').join('') + '</tr></thead><tbody>' + rows.map((r) => '<tr>' + r.map((c) => '<td>' + c + '</td>').join('') + '</tr>').join('') + '</tbody></table>';
-    const LABEL = { buyer: 'Confirmed', extracted: 'To confirm', default: 'Default', assumption: 'Assumption', proposed: 'Proposed' };
+    const LABEL = { buyer: 'From you', extracted: 'Extracted', default: 'Default', assumption: 'Assumption', proposed: 'Proposed' };
     const tag = (src) => (src && LABEL[src] ? '<span class="src src-' + src + '">' + LABEL[src] + '</span>' : '');
     const note = (title, text, kind) => '<div class="ds-note ' + (kind ? 'ds-note--' + kind : '') + '"><b>' + esc(title) + '</b> ' + fmt(text) + '</div>';
     const h3 = (t) => '<h3>' + esc(t) + '</h3>';
@@ -94,6 +112,9 @@
     const HERO = QUIET ? '--ds-surface' : '--ds-brand';
     const heroStyle = 'background:var(' + HERO + ');color:' + (QUIET ? 'var(--ds-ink)' : 'var(--on-brand)') + ';';
 
+    // When the home page shows one section inside the site, it sets EMBED and the page function hands its HTML back instead of drawing it.
+    let EMBED = null;
+
     // ---------- shared document parts ----------
     const stripes = (tokens) => '<div class="cover__stripes">' + tokens.map((t) => '<span style="background:var(' + t + ')"></span>').join('') + '</div>';
     const cover = (title, sub) => {
@@ -114,7 +135,8 @@
       if (num !== 'A') num = String(chapters.filter((c) => c.num !== 'A').length + 1).padStart(2, '0');
       const t = CHAP[chapters.length % CHAP.length];
       chapters.push({ num, title, lede, t });
-      return '<section class="ch" style="--chap:var(' + t + ');--on-chap:' + on(t) + '">' +
+      const slug = String(title).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      return '<section class="ch" id="' + slug + '" style="--chap:var(' + t + ');--on-chap:' + on(t) + '">' +
         '<header class="band"><div class="band__num">' + esc(num) + '</div><div><div class="band__kicker label">' + (num === 'A' ? 'Appendix' : 'Chapter ' + esc(num)) + '</div><h2>' + esc(title) + '</h2>' + (lede ? '<p class="band__lede">' + fmt(lede) + '</p>' : '') + '</div></header>' +
         '<div class="ch-body">' + html + '</div></section>';
     };
@@ -273,8 +295,8 @@
         chapter('01', 'About this document', 'What this document covers, where each rule comes from, and what is still open.',
           '<p>This document sets out how ' + esc(NAME) + ' looks, sounds and behaves. It is drawn from two files, <code>tokens.css</code> and <code>brand.js</code>. Change those files and reopen this page to update it.</p>' +
           h3('How to read the tags') + table(['Tag', 'Meaning'], [
-            [tag('buyer'), 'Given or confirmed by the brand owner.'],
-            [tag('extracted'), 'Read from the logo or brand material by the AI. Still to confirm.'],
+            [tag('buyer'), 'Given or chosen by you, the brand owner.'],
+            [tag('extracted'), 'Read from the logo or brand material by the AI, not yet checked by you.'],
             [tag('proposed'), 'A recommendation waiting for the owner\'s decision.'],
             [tag('default'), 'A starting value from the toolkit.'],
             [tag('assumption'), 'The material is silent, so this is a guess to confirm.']]) +
@@ -336,11 +358,13 @@
         chapter('08', 'Layout, space and shape', 'The grid, the spacing steps and the corners.',
           ((DS.layout || []).length ? table(['Item', 'Value', 'Status'], DS.layout.map((l) => ['<b>' + esc(l.name) + '</b>', fmt(l.value), tag(l.src)])) : '') +
           (space.length ? h3('Spacing scale') + '<div class="panel">' + space.map((s) => '<div class="space-row"><i style="width:calc(' + s[1] + ' * 3)"></i><code>' + esc(s[1]) + '</code><span class="muted">' + esc(s[0]) + '</span></div>').join('') + '</div>' : '') +
-          (radii.length ? h3('Corners') + '<div class="radius-demo">' + radii.map((r) => '<div style="border-radius:min(' + r[1] + ', 40px)"><span><b>' + esc(r[2]) + '</b><br>' + esc(r[1]) + '</span></div>').join('') + '</div>' : '')),
+          (radii.length ? h3('Corners') + '<div class="radius-demo">' + radii.map((r) => '<div style="border-radius:min(' + r[1] + ', 40px)"><span><b>' + esc(r[2]) + '</b><br>' + esc(r[1]) + '</span></div>').join('') + '</div>' : '') +
+          (raw('--ds-bp-phone') ? h3('Breakpoints') + table(['Screen', 'Width', 'Token'], [['Phone', '--ds-bp-phone'], ['Tablet', '--ds-bp-tablet'], ['Desktop', '--ds-bp-desktop']].filter((b) => raw(b[1])).map((b) => ['<b>' + b[0] + '</b>', esc(raw(b[1])), '<code>' + b[1] + '</code>'])) + '<p class="muted">Design and check every page at the phone width first. CSS cannot read variables inside media queries, so use these numbers there.</p>' : '')),
 
         chapter('09', 'Surfaces, elevation and motion', 'How things sit on the page, and how they move.',
           (DS.surfaces ? h3('Surfaces') + '<p>' + fmt(DS.surfaces) + '</p>' : '') +
-          (DS.elevation ? h3('Elevation') + '<p>' + fmt(DS.elevation.rule) + ' ' + tag(DS.elevation.src) + '</p>' : '') +
+          (DS.elevation || raw('--ds-shadow-1') ? h3('Elevation') + (DS.elevation ? '<p>' + fmt(DS.elevation.rule) + ' ' + tag(DS.elevation.src) + '</p>' : '') +
+            (raw('--ds-shadow-1') ? '<div class="elev-stage">' + [['1', 'Resting', 'Cards and panels on the page'], ['2', 'Floating', 'Menus, toasts and popovers over the page'], ['3', 'Blocking', 'Dialogs that stop the page until answered']].filter((l) => raw('--ds-shadow-' + l[0])).map((l) => '<div class="elev-card elev-card--' + l[0] + '" style="box-shadow:var(--ds-shadow-' + l[0] + ')"><span class="elev-card__n">' + l[0] + '</span><div><b>' + l[1] + '</b><p>' + l[2] + '</p><code>--ds-shadow-' + l[0] + '</code></div></div>').join('') + '</div><p class="muted">Higher means closer to the reader. Use one level per layer: never lift a card to level 3 to make it stand out.</p>' : '') : '') +
           ((DS.motion || []).length ? h3('Motion') + table(['Use', 'Value', 'Status'], DS.motion.map((m) => [esc(m.use), fmt(m.value), tag(m.src)])) : '')),
 
         chapter('10', 'Icons and imagery', 'Icons support the words. Pictures show real work.',
@@ -359,9 +383,11 @@
           h3('Readability rule') + '<div class="feature feature--soft"><p style="margin:0 0 8px"><b>All text must be easy to read on whatever is behind it.</b> Body text needs 4.5:1 contrast. Large text (24px, or 19px bold) needs 3:1. This covers coloured words, accent phrases, labels and text on brand colours, not only body copy.</p><p style="margin:0">When a coloured word falls short, keep its colour family and make it darker on light grounds or lighter on dark grounds until it passes. A light accent becomes a highlight behind dark text instead.</p></div><p class="muted" id="ds-contrast-log"></p>' +
           h3('Rules') + list(DS.accessibility)),
 
-        chapter('13', 'Dark mode', DS.darkMode ? DS.darkMode.status : 'Not described yet.',
-          DS.darkMode ? '<p>' + fmt(DS.darkMode.proposal) + ' ' + tag(DS.darkMode.src) + '</p>' +
-            '<div class="feature" style="background:var(--ds-ink);color:var(--ds-canvas)"><div class="label" style="opacity:.7">Preview of the proposal</div><div style="' + disp(30, 1.1) + 'margin:10px 0 14px">' + fmt(C.heroHeadline || NAME) + '</div><div style="display:flex;gap:8px">' + CHAP.map((t) => '<span style="width:40px;height:40px;border-radius:10px;background:var(' + t + ')"></span>').join('') + '</div></div>' : ''),
+        chapter('13', 'Dark mode', HAS_DARK ? 'The same roles with a second set of values. Every pair is checked again on the dark ground.' : (DS.darkMode ? DS.darkMode.status : 'Not described yet.'),
+          (DS.darkMode && DS.darkMode.proposal ? '<p>' + fmt(DS.darkMode.proposal) + ' ' + tag(DS.darkMode.src) + '</p>' : '') +
+          (HAS_DARK ? '<div class="two theme-pair">' + ['light', 'dark'].map((th) => '<div class="theme-demo" data-theme="' + th + '"><div class="label muted">' + (th === 'dark' ? 'Dark' : 'Light') + '</div><div style="' + disp(26, 1.1) + 'margin:10px 0 6px;color:var(--ds-ink)">' + fmt(C.cardTitle || NAME) + '</div><p style="color:var(--ds-ink-2);margin:0 0 14px">' + fmt(C.cardLine || 'One short line.') + '</p><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><span class="ds-btn ds-btn--accent ds-btn--sm">' + esc(C.primaryAction || 'Get started') + '</span><span class="ds-btn ds-btn--ghost ds-btn--sm">' + esc(C.secondaryAction || 'Learn more') + '</span><span class="ds-tag ds-tag--ok">Saved</span></div><div class="ds-note ds-note--error" style="margin:14px 0 0"><b>Error</b> ' + esc(C.error || 'Something went wrong.') + '</div></div>').join('') + '</div>' +
+            h3('Light and dark values') + table(['Role', 'Light', 'Dark', 'Dark contrast'], ['--ds-canvas', '--ds-surface', '--ds-ink', '--ds-ink-2', '--ds-accent', '--ds-line'].filter((t) => raw(t)).map((t) => { const d = darkRaw(t) || raw(t), l = lightRaw(t); const r = t === '--ds-canvas' || t === '--ds-surface' || t === '--ds-line' ? null : ratio(d, darkRaw('--ds-canvas')); return ['<code>' + esc(t) + '</code>', '<span class="dec-sw" style="display:inline-block;width:14px;height:14px;vertical-align:middle;background:' + esc(l) + '"></span> ' + esc(hex(l)), '<span class="dec-sw" style="display:inline-block;width:14px;height:14px;vertical-align:middle;background:' + esc(d) + '"></span> ' + esc(hex(d)), r ? r.toFixed(2) + ':1 ' + verdict(r) : '-']; })) +
+            '<p class="muted">Turn it on in the design system site with the light and dark switch. In code, set <code>data-theme="dark"</code> on the page or on any part of it. The dark values are in <code>tokens.css</code> and <code>tokens.dark.dtcg.json</code>.</p>' : '')),
 
         chapter('14', 'Governance', 'Who owns the rules, and how a change is made.',
           ((DS.governance || []).length ? table(['Item', 'Detail'], DS.governance.map((g) => ['<b>' + esc(g[0]) + '</b>', fmt(g[1])])) : '') +
@@ -380,11 +406,12 @@
             .concat(space.map((s) => ['<code>' + esc(s[0]) + '</code>', esc(s[1]), 'Space']))
             .concat(radii.map((r) => ['<code>' + esc(r[0]) + '</code>', esc(r[1]), 'Radius']))) +
           h3('Files in this design system') + table(['File', 'What it is'], [
-            ['<code>foundations/tokens.css</code>', 'Every value, as CSS variables'], ['<code>foundations/tokens.json</code>', 'The same values for design tools and code'],
+            ['<code>foundations/tokens.css</code>', 'Every value, as CSS variables'], ['<code>foundations/tokens.json</code>', 'The same values for design tools and code'], ['<code>foundations/tokens.dtcg.json</code>', 'The same values in the W3C design tokens format'], ['<code>guidelines/decisions.html</code>', 'Every decision, why it was made, and the token to use'],
             ['<code>foundations/brand.js</code>', 'Words, rules and voice'], ['<code>components/components.css</code>', 'Working components that read the tokens'],
             ['<code>ai/agent-brief.md</code>', 'What any AI reads before making an asset'], ['<code>checks/CHECKLIST.md</code>', 'The checks to run before anything is published']]) +
           '<p class="muted">Version ' + esc(M.version || '1.0') + '. ' + esc(M.status || '') + '</p>')
       ];
+      if (EMBED) { EMBED.parts = parts; return; }
       body.innerHTML = '<main class="doc">' + cover('Brand guidelines', (DS.identity && DS.identity.positioning) || '') + toc('Brand guidelines') + parts.join('') + '</main>';
     }
 
@@ -417,6 +444,7 @@
           '<div class="panel unit"><b class="label">Logo</b>' + list(((DS.logo && DS.logo.rules) || []).slice(0, 3)) + '</div>' +
           '<div class="panel unit"><b class="label">Voice</b>' + list(((DS.voice && DS.voice.rules) || []).slice(0, 4)) + '</div></div>')
       ];
+      if (EMBED) { EMBED.parts = parts; return; }
       body.innerHTML = '<main class="doc">' + cover('Brand playbook', 'How the brand works on the website, in social posts, in product screens, in email and in print.') + toc('Brand playbook') + parts.join('') + '</main>';
     }
 
@@ -426,30 +454,71 @@
     function components() {
       document.title = NAME + ' - Components';
       const CM = DS.components || {};
-      const block = (title, rule, demo, code, grid) => '<section class="comp"><div class="comp__head"><h2>' + esc(title) + '</h2><span class="ds-eyebrow">' + esc(code.match(/ds-[a-z]+/) ? code.match(/ds-[a-z]+/)[0] : '') + '</span></div>' +
-        '<div class="comp__demo' + (grid ? ' comp__demo--grid' : '') + '">' + demo + '</div>' + (rule ? '<p class="comp__rule">' + fmt(rule) + '</p>' : '') + '<pre>' + esc(code) + '</pre></section>';
-      body.innerHTML = '<main class="page"><header class="page-band"><div style="display:flex;align-items:center;gap:12px;' + disp(20) + '">' + logoImg('--ds-brand', '', 'width:36px;height:36px;object-fit:contain;' + tileStyle('--ds-brand')) + esc(NAME) + '</div><h1>Components</h1><p>Working HTML, styled only by <code style="background:transparent;color:inherit">tokens.css</code>. Copy <code style="background:transparent;color:inherit">components/components.css</code> into a project, then copy the markup below.</p></header><div class="page-body">' +
+      // When to use each component, and when not to (2 Dec 2026). A brand can replace any line with componentUsage.<key>.
+      const USE = {
+        buttons: ['Accent for the one main action on a screen. Primary and ghost for everything else.', 'Two accent buttons side by side, or a label that only says OK.'],
+        danger: ['Delete, remove or cancel: anything that loses something. Ask to confirm, and say whether it can be undone.', 'Marketing, or any action that cannot hurt.'],
+        fields: ['A label above every field and help text below it. Errors say what to do next.', 'Placeholder text as the only label: it disappears as people type.'],
+        choices: ['Checkbox for independent yes or no items, radio for one of a few, switch for a setting that applies at once.', 'A switch inside a form that is only saved later.'],
+        tags: ['A short status or topic, in one or two words.', 'Sentences, or a tag used as a button.'],
+        cards: ['A group of related content people scan and pick from.', 'Cards inside cards, or a card for a single line of text.'],
+        notes: ['Feedback after an action, or something to check before going on.', 'Colour alone to say what happened: always say it in words too.'],
+        nav: ['Up to five top-level links, with the current page marked.', 'Tabs to move between pages: tabs switch views on one page.'],
+        table: ['Rows of the same kind of thing, compared side by side.', 'Layout: a table is for data, not for placing things on a page.'],
+        dialog: ['Confirming something that cannot easily be undone.', 'Information that could sit on the page instead.']
+      };
+      const CU = DS.componentUsage || {};
+      const usage = (k) => { const u = Object.assign({}, USE[k] ? { use: USE[k][0], avoid: USE[k][1] } : {}, CU[k] || {}); return u.use || u.avoid ? '<div class="usage">' + (u.use ? '<div class="use"><b>Use it for</b>' + fmt(u.use) + '</div>' : '') + (u.avoid ? '<div class="avoid"><b>Not for</b>' + fmt(u.avoid) + '</div>' : '') + '</div>' : ''; };
+      // Anatomy: the parts of each component and the tokens that style them. Accessibility: what makes it work for everyone.
+      const ANAT = {
+        buttons: [['Container', '--ds-accent, --ds-radius-button, min height 44px'], ['Label', '--ds-font-body, 600 weight, a verb that says what happens'], ['Icon (optional)', 'ds-icon, before or after the label'], ['Focus ring', '3px outline in --ds-accent, 3px away']],
+        fields: [['Label', 'Above the field, --ds-ink, always visible'], ['Input', '--ds-radius-input, --ds-line border, --ds-accent on focus'], ['Help or error text', '--ds-ink-2, or --ds-error-text when wrong']],
+        cards: [['Container', '--ds-canvas, --ds-line border, --ds-radius-card'], ['Tag (optional)', 'ds-tag, one or two words'], ['Title', '--ds-font-display'], ['Text', '--ds-ink-2, one or two lines']],
+        dialog: [['Scrim', 'The page behind, dimmed'], ['Container', '--ds-canvas, --ds-radius-card, --ds-shadow-3'], ['Title and message', 'Says what happens and whether it can be undone'], ['Actions', 'The safe choice first, then the main one']]
+      };
+      const A11Y = {
+        buttons: 'Use a real `<button>` (or a link for going somewhere). Reach it with Tab, press it with Enter or Space. The focus ring always shows. Text reaches 4.5:1 on the button, and the target is at least 44px tall.',
+        danger: 'The label says what is lost ("Delete project"). Ask to confirm in a dialog, and return focus to this button afterwards.',
+        fields: 'Every input has a `<label for>`. Help and error text are linked with `aria-describedby`. An error is said in words and announced, never shown by a red border alone.',
+        choices: 'Use the native checkbox and radio inputs, so keyboards and screen readers work. The whole label is clickable. A switch uses `role="switch"` and `aria-checked`.',
+        tags: 'A tag says its status in words. Colour only adds to it.',
+        cards: 'One link per card, on the title, so a screen reader hears each card once. No buttons nested inside a card that is itself a link.',
+        notes: 'Updates use `role="status"`; errors use `role="alert"`, so they are read out when they appear.',
+        nav: 'Mark the current page with `aria-current="page"`. Tabs use `role="tablist"` and move with the arrow keys.',
+        table: 'Column headers are `<th>`. Keep tables for data that compares across rows.',
+        dialog: 'Focus moves into the dialog and stays there until it closes. Escape closes it, and focus returns to the button that opened it.'
+      };
+      const anatomy = (k) => (ANAT[k] ? '<div class="anat"><b>Anatomy</b><ol>' + ANAT[k].map((a) => '<li><span>' + esc(a[0]) + '</span><code>' + esc(a[1]) + '</code></li>').join('') + '</ol></div>' : '');
+      const a11y = (k) => (A11Y[k] ? '<div class="a11y"><b>Accessibility</b><p>' + fmt(A11Y[k]) + '</p></div>' : '');
+      const states = (items) => '<div class="states">' + items.map((it) => '<figure><figcaption>' + esc(it[0]) + '</figcaption>' + it[1] + '</figure>').join('') + '</div>';
+      const block = (title, rule, demo, code, grid, key, st) => '<section class="comp"><div class="comp__head"><h2>' + esc(title) + '</h2><span class="ds-eyebrow">' + esc(code.match(/ds-[a-z]+/) ? code.match(/ds-[a-z]+/)[0] : '') + '</span></div>' +
+        '<div class="comp__demo' + (grid ? ' comp__demo--grid' : '') + '">' + demo + '</div>' + (st ? '<div class="comp__demo" style="margin-top:12px">' + st + '</div>' : '') + (rule ? '<p class="comp__rule">' + fmt(rule) + '</p>' : '') + (key ? usage(key) + '<div class="usage">' + anatomy(key) + a11y(key) + '</div>' : '') + '<pre>' + esc(code) + '</pre></section>';
+      const btnStates = states([['Default', '<button class="ds-btn ds-btn--accent">' + esc(C.primaryAction || 'Get started') + '</button>'], ['Hover', '<button class="ds-btn ds-btn--accent is-hover">' + esc(C.primaryAction || 'Get started') + '</button>'], ['Focus (keyboard)', '<button class="ds-btn ds-btn--accent is-focus">' + esc(C.primaryAction || 'Get started') + '</button>'], ['Pressed', '<button class="ds-btn ds-btn--accent is-active">' + esc(C.primaryAction || 'Get started') + '</button>'], ['Disabled', '<button class="ds-btn ds-btn--accent" disabled>' + esc(C.primaryAction || 'Get started') + '</button>']]);
+      const fieldStates = states([['Default', '<input class="ds-input" value="Asha" aria-label="Default">'], ['Focus', '<input class="ds-input is-focus" value="Asha" aria-label="Focus">'], ['Error', '<div class="ds-field ds-field--error" style="width:100%"><input class="ds-input" value="asha@" aria-label="Error"><span class="ds-help">' + esc(C.error || 'Check this and try again.') + '</span></div>'], ['Disabled', '<input class="ds-input" value="Asha" disabled aria-label="Disabled">']]);
+      const out = '<main class="page"><header class="page-band"><div style="display:flex;align-items:center;gap:12px;' + disp(20) + '">' + logoImg('--ds-brand', '', 'width:36px;height:36px;object-fit:contain;' + tileStyle('--ds-brand')) + esc(NAME) + '</div><h1>Components</h1><p>Working HTML, styled only by <code style="background:transparent;color:inherit">tokens.css</code>. Copy <code style="background:transparent;color:inherit">components/components.css</code> into a project, then copy the markup below.</p></header><div class="page-body">' +
         block('Buttons', CM.buttons, '<button class="ds-btn ds-btn--primary">' + esc(C.emailAction || 'Read the guide') + '</button><button class="ds-btn ds-btn--accent">' + esc(C.primaryAction || 'Get started') + '</button><button class="ds-btn ds-btn--ghost">' + esc(C.secondaryAction || 'Learn more') + '</button><button class="ds-btn ds-btn--accent ds-btn--sm">Small</button><button class="ds-btn ds-btn--accent ds-btn--lg">Large</button><button class="ds-btn ds-btn--primary" disabled>Disabled</button>',
-          '<button class="ds-btn ds-btn--primary">Read the guide</button>\n<button class="ds-btn ds-btn--accent">Get started</button>\n<button class="ds-btn ds-btn--ghost">Learn more</button>\n<!-- sizes: ds-btn--sm, ds-btn--lg -->') +
+          '<button class="ds-btn ds-btn--primary">Read the guide</button>\n<button class="ds-btn ds-btn--accent">Get started</button>\n<button class="ds-btn ds-btn--ghost">Learn more</button>\n<!-- sizes: ds-btn--sm, ds-btn--lg -->\n<!-- states: :hover, :focus-visible, :active, [disabled] -->', false, 'buttons', btnStates) +
         block('Destructive action', 'Only for actions that delete or lose something. Always say what happens in the label, and ask to confirm. Never use a brand colour here.', '<button class="ds-btn ds-btn--danger">Delete project</button><button class="ds-btn ds-btn--ghost">Cancel</button>',
-          '<button class="ds-btn ds-btn--danger">Delete project</button>\n<!-- always with a clear label and a confirm step -->') +
+          '<button class="ds-btn ds-btn--danger">Delete project</button>\n<!-- always with a clear label and a confirm step -->', false, 'danger') +
         block('Fields', CM.inputs, '<div class="ds-field"><label for="f1">Name</label><input id="f1" class="ds-input" placeholder="Your name"><span class="ds-help">As it should appear on the page.</span></div><div class="ds-field"><label for="f2">Email</label><input id="f2" class="ds-input is-focus" value="name@example.com"><span class="ds-help">Focus state.</span></div><div class="ds-field ds-field--error"><label for="f3">Website</label><input id="f3" class="ds-input" value="example"><span class="ds-help">' + esc(C.error || 'Check this and try again.') + '</span></div><div class="ds-field"><label for="f4">Plan</label><select id="f4" class="ds-select"><option>Choose one</option></select></div>',
-          '<div class="ds-field">\n  <label for="email">Email</label>\n  <input id="email" class="ds-input">\n  <span class="ds-help">We only use it to reply.</span>\n</div>\n<!-- error: add ds-field--error to the wrapper -->', true) +
+          '<div class="ds-field">\n  <label for="email">Email</label>\n  <input id="email" class="ds-input">\n  <span class="ds-help">We only use it to reply.</span>\n</div>\n<!-- error: add ds-field--error to the wrapper -->', true, 'fields', fieldStates) +
         block('Choices', '', '<label class="ds-check"><input type="checkbox" checked> Send me updates</label><label class="ds-radio"><input type="radio" name="r" checked> Monthly</label><label class="ds-radio"><input type="radio" name="r"> Weekly</label><span class="ds-switch is-on"><i></i> Dark mode</span><span class="ds-switch"><i></i> Off</span>',
-          '<label class="ds-check"><input type="checkbox"> Send me updates</label>\n<label class="ds-radio"><input type="radio" name="freq"> Monthly</label>\n<span class="ds-switch is-on"><i></i> Dark mode</span>') +
+          '<label class="ds-check"><input type="checkbox"> Send me updates</label>\n<label class="ds-radio"><input type="radio" name="freq"> Monthly</label>\n<span class="ds-switch is-on"><i></i> Dark mode</span>', false, 'choices') +
         block('Tags', CM.tags, '<span class="ds-tag">Label</span><span class="ds-tag ds-tag--accent">Accent</span><span class="ds-tag ds-tag--ok">Saved</span><span class="ds-tag ds-tag--warn">To check</span><span class="ds-tag ds-tag--error">Failed</span>' + CHAP.slice(0, 4).map((t, i) => '<span class="ds-tag" style="background:' + tint(t, 18) + ';border-color:var(' + t + ')">' + esc((group('palette')[i] || { name: 'Tag ' + (i + 1) }).name) + '</span>').join(''),
-          '<span class="ds-tag">Label</span>\n<span class="ds-tag ds-tag--accent">Accent</span>\n<span class="ds-tag ds-tag--ok">Saved</span>') +
+          '<span class="ds-tag">Label</span>\n<span class="ds-tag ds-tag--accent">Accent</span>\n<span class="ds-tag ds-tag--ok">Saved</span>', false, 'tags') +
         block('Cards', CM.cards, (C.cards || [['Card', 'A card title'], ['Card', 'Another card']]).slice(0, 2).map((c, i) => '<div class="ds-card"><span class="ds-tag" style="background:' + tint(P(i), 18) + ';border-color:var(' + P(i) + ')">' + esc(c[0]) + '</span><h4>' + esc(c[1]) + '</h4><p>' + fmt(C.cardLine || 'One short line.') + '</p></div>').join('') + '<div class="ds-card ds-card--brand"><span class="ds-eyebrow" style="color:inherit;opacity:.8">Brand card</span><h4>' + fmt(C.socialLine || NAME) + '</h4><p>For a highlight, once per page.</p></div>',
-          '<div class="ds-card">\n  <span class="ds-tag">Label</span>\n  <h4>Card title</h4>\n  <p>One short line.</p>\n</div>\n<!-- highlight: ds-card--brand -->', true) +
+          '<div class="ds-card">\n  <span class="ds-tag">Label</span>\n  <h4>Card title</h4>\n  <p>One short line.</p>\n</div>\n<!-- highlight: ds-card--brand -->', true, 'cards') +
         block('Notes', '', '<div style="display:grid;gap:10px;width:100%"><div class="ds-note"><b>Info</b> A neutral note.</div><div class="ds-note ds-note--ok"><b>Saved</b> Your changes are in.</div><div class="ds-note ds-note--warn"><b>Check</b> One value is still to confirm.</div><div class="ds-note ds-note--error"><b>Error</b> ' + esc(C.error || 'Something went wrong.') + '</div></div>',
-          '<div class="ds-note ds-note--warn"><b>Check</b> One value is still to confirm.</div>\n<!-- kinds: (none) info, --ok, --warn, --error -->') +
+          '<div class="ds-note ds-note--warn"><b>Check</b> One value is still to confirm.</div>\n<!-- kinds: (none) info, --ok, --warn, --error -->', false, 'notes') +
         block('Navigation and tabs', CM.nav, '<div style="width:100%;border-radius:18px;overflow:hidden;background:var(--ds-canvas)"><nav class="ds-nav"><a class="ds-nav__brand"><img src="' + esc(logoSrc) + '" alt="">' + esc(NAME) + '</a><span class="ds-nav__links">' + (C.navLinks || ['Work', 'About']).map((l, i) => '<a' + (i === 0 ? ' aria-current="page"' : '') + '>' + esc(l) + '</a>').join('') + '</span></nav></div><div class="ds-tabs" role="tablist"><button role="tab" aria-selected="true">Active</button><button role="tab">Drafts</button><button role="tab">Archived</button></div>',
-          '<nav class="ds-nav">\n  <a class="ds-nav__brand" href="/"><img src="logo.svg" alt="">Brand</a>\n  <span class="ds-nav__links"><a aria-current="page" href="/work">Work</a></span>\n</nav>\n<div class="ds-tabs" role="tablist"><button role="tab" aria-selected="true">Active</button></div>') +
+          '<nav class="ds-nav">\n  <a class="ds-nav__brand" href="/"><img src="logo.svg" alt="">Brand</a>\n  <span class="ds-nav__links"><a aria-current="page" href="/work">Work</a></span>\n</nav>\n<div class="ds-tabs" role="tablist"><button role="tab" aria-selected="true">Active</button></div>', false, 'nav') +
         block('Table, avatar and toast', '', '<table class="ds-table" style="background:var(--ds-canvas);border-radius:14px"><thead><tr><th>Project</th><th>Status</th><th>Owner</th></tr></thead><tbody><tr><td>' + esc(((C.cards || [])[0] || ['', 'Project one'])[1]) + '</td><td><span class="ds-tag ds-tag--ok">Live</span></td><td><span class="ds-avatar">' + esc((M.short || NAME).slice(0, 2)) + '</span></td></tr><tr><td>' + esc(((C.cards || [])[1] || ['', 'Project two'])[1]) + '</td><td><span class="ds-tag ds-tag--warn">Draft</span></td><td><span class="ds-avatar" style="background:var(--ds-accent);color:var(--ds-on-accent, #fff)">AB</span></td></tr></tbody></table><span class="ds-toast">Saved</span>',
-          '<table class="ds-table">...</table>\n<span class="ds-avatar">AB</span>\n<span class="ds-toast">Saved</span>') +
+          '<table class="ds-table">...</table>\n<span class="ds-avatar">AB</span>\n<span class="ds-toast">Saved</span>', false, 'table') +
         block('Dialog', '', '<div class="ds-dialog" role="dialog" aria-labelledby="dlg"><h4 id="dlg">Delete this project?</h4><p>It moves to the archive. You can bring it back for 30 days.</p><div class="ds-dialog__actions"><button class="ds-btn ds-btn--ghost">Keep it</button><button class="ds-btn ds-btn--danger">Delete project</button></div></div>',
-          '<div class="ds-dialog" role="dialog" aria-labelledby="t">\n  <h4 id="t">Delete this project?</h4>\n  <p>It moves to the archive.</p>\n  <div class="ds-dialog__actions">...</div>\n</div>') +
+          '<div class="ds-dialog" role="dialog" aria-labelledby="t">\n  <h4 id="t">Delete this project?</h4>\n  <p>It moves to the archive.</p>\n  <div class="ds-dialog__actions">...</div>\n</div>', false, 'dialog') +
         '</div></main>';
+      if (EMBED) { EMBED.html = out; return; }
+      body.innerHTML = out;
     }
 
     // =====================================================================
@@ -496,9 +565,298 @@
         '<p class="muted" style="margin-top:24px">Questions go to ' + esc(M.owner || 'the brand owner') + '.</p></div></main>';
     }
 
-    const R = { guidelines, playbook, components, 'one-page': onePage, slides, onboarding };
+    // =====================================================================
+    // DECISIONS (2 Dec 2026): every choice in the system, why it was made, and how to use it.
+    // Designers read the decision and the why. Developers copy the token and the line of code.
+    // Reasons come from brand.js (colors[].why and rationale.*). Where the brand gives none, the toolkit's
+    // own reason is shown, tagged Default, so a missing reason is never hidden.
+    // =====================================================================
+    function decisions() {
+      setPage(footer('Design decisions'));
+      document.title = NAME + ' - Design decisions';
+      const RA = DS.rationale || {};
+      const px = (t) => parseFloat(raw(t)) || 0;
+      const why = (key, fallback) => (RA[key] && RA[key].text ? [RA[key].text, RA[key].src || 'buyer'] : [fallback, 'default']);
+      const rows = [];
+      const add = (area, title, preview, reason, tokens, code) => rows.push({ area, title, preview, reason, tokens, code });
+      const sizes = (DS.typeScale || []).filter((s) => raw(s.token));
+      const space = []; for (let i = 1; i <= 12; i++) if (raw('--ds-space-' + i)) space.push('--ds-space-' + i);
+      const radii = ['button', 'input', 'tag', 'card'].map((k) => '--ds-radius-' + k).filter((t) => raw(t));
+      const shadows = [1, 2, 3].map((i) => '--ds-shadow-' + i).filter((t) => raw(t));
+      const bps = ['phone', 'tablet', 'desktop'].map((k) => '--ds-bp-' + k).filter((t) => raw(t));
+      const durs = ['fast', 'hover', 'base', 'wipe', 'slow'].map((k) => '--ds-duration-' + k).filter((t) => raw(t));
+      const chip = (t) => '<code>' + esc(t) + '</code>';
+      const swatch = (t) => '<span class="dec-sw" style="background:var(' + t + ')"></span>';
+
+      // ---- colour ----
+      const named = (t) => colors.find((c) => c.token === t);
+      ['--ds-brand', '--ds-accent'].forEach((t) => {
+        const c = named(t); if (!c) return;
+        add('Colour', c.name + (t === '--ds-accent' ? ': the one action colour' : ': the brand colour'),
+          swatch(t) + '<span class="dec-val">' + hex(t) + '</span>',
+          c.why ? [c.why, c.whySrc || c.src] : [t === '--ds-accent' ? 'One colour means "you can act here", so people find the next step without reading.' : 'Carries covers, headers and the brand card, so the brand is recognised at a glance.', 'default'],
+          [t, t === '--ds-accent' ? '--ds-on-accent' : '--ds-on-brand'],
+          t === '--ds-accent' ? '.button { background: var(--ds-accent); color: var(--ds-on-accent); }' : '.header { background: var(--ds-brand); color: var(--ds-on-brand); }');
+      });
+      // The palette is one decision: its colours and, for each, the reason in a line.
+      const pal = group('palette');
+      if (pal.length) {
+        const order = ['default', 'assumption', 'proposed', 'extracted', 'buyer'];
+        const worst = pal.map((c) => (c.why ? c.whySrc || c.src : 'assumption')).sort((a, b) => order.indexOf(a) - order.indexOf(b))[0];
+        add('Colour', 'A palette of ' + pal.length + ' for charts, tags and chapters', '<span class="dec-row">' + pal.map((c) => swatch(c.token)).join('') + '</span>',
+          [pal.map((c) => '<b>' + esc(c.name) + ':</b> ' + fmt(c.why ? c.why.replace(/\.$/, '') : 'to confirm why')).join('. ') + '. Palette colours stay off buttons and status messages.', worst, 'html'],
+          pal.map((c) => c.token).slice(0, 4), '.tag--topic { background: var(' + pal[0].token + '); }');
+      }
+      if (raw('--ds-ink') && raw('--ds-canvas')) {
+        const r = ratio('--ds-ink', '--ds-canvas');
+        add('Colour', 'Text and page: ' + r.toFixed(1) + ':1 contrast', '<span class="dec-pair" style="background:var(--ds-canvas);color:var(--ds-ink)">Aa</span><span class="dec-val">' + verdict(r) + '</span>',
+          ['Body text must reach 4.5:1 on the page so it reads for everyone, in sunlight and on cheap screens. The build stops if it does not.', 'default'], ['--ds-ink', '--ds-canvas'], 'body { color: var(--ds-ink); background: var(--ds-canvas); }');
+      }
+      if (HAS_DARK) add('Colour', 'Two themes: light and dark', '<span class="dec-row"><span class="dec-pair" data-theme="light" style="background:var(--ds-canvas);color:var(--ds-ink)">Aa</span><span class="dec-pair" data-theme="dark" style="background:var(--ds-canvas);color:var(--ds-ink)">Aa</span></span>',
+        why('dark', 'Dark mode uses the same roles with a second set of values: the ink becomes the ground, the canvas becomes the text, and the accent is lightened only if it no longer stands out. Every pair is checked again.'), ['--ds-canvas', '--ds-ink'], '<html data-theme="dark">');
+      if (raw('--ds-button-bg')) add('Colour', 'Three token layers: colours, roles, components', '<span class="dec-row" style="flex-wrap:nowrap;gap:4px"><span class="dec-chip">colour</span>→<span class="dec-chip">role</span>→<span class="dec-chip">component</span></span>',
+        why('layers', 'Components never use a colour directly: they use a component token, which points at a role, which holds a named colour. A rebrand or a new theme changes one layer, and nothing else moves.'), ['--ds-button-bg', '--ds-accent'], '--ds-button-bg: var(--ds-accent);');
+      if (group('status').length) add('Colour', 'Status colours belong to the brand, and only red means danger', '<span class="dec-row">' + ['--ds-ok', '--ds-warn', '--ds-error', '--ds-info'].filter((t) => raw(t)).map(swatch).join('') + '</span>',
+        why('status', 'Success, warning, error and info are tuned to the palette but kept clearly apart from brand colours, so a brand colour is never read as an alert. Status always comes with a word, never colour alone.'),
+        ['--ds-error', '--ds-error-bg', '--ds-error-text'], '.alert--error { background: var(--ds-error-bg); color: var(--ds-error-text); }');
+
+      // ---- type ----
+      (DS.type || []).forEach((f) => add('Type', f.role + ': ' + f.family, '<span class="dec-type" style="font-family:var(' + f.token + ')">Aa</span>', f.why ? [f.why, f.whySrc || f.src] : [f.use ? 'Its one job: ' + f.use.replace(/\.$/, '').replace(/^./, (x) => x.toLowerCase()) + '.' : 'One family per job keeps pages calm and consistent.', f.src === 'buyer' ? 'buyer' : 'default'], [f.token], 'font-family: var(' + f.token + ');'));
+      if (sizes.length > 1) {
+        const ps = sizes.map((s) => px(s.token)).filter(Boolean).sort((a, b) => a - b);
+        const steps = ps.slice(1).map((v, i) => v / ps[i]);
+        const avg = steps.length ? steps.reduce((a, b) => a + b, 0) / steps.length : 0;
+        const body = px('--ds-size-body');
+        add('Type', sizes.length + ' sizes, ' + ps[0] + ' to ' + ps[ps.length - 1] + 'px', '<span class="dec-row" style="align-items:baseline;flex-wrap:nowrap;gap:6px">' + sizes.slice().reverse().slice(0, 5).map((s) => '<span style="font-family:var(--ds-font-display);font-size:' + Math.min(px(s.token), 44) + 'px;line-height:1">A</span>').join('') + '</span>',
+          why('type', 'A fixed scale, so every heading is one of ' + sizes.length + ' sizes instead of whatever looked right that day. ' + (avg ? 'Each step is about ' + avg.toFixed(2) + ' times the one before. ' : '') + (body ? 'Body text is ' + body + 'px, so long reading is comfortable on a phone.' : '')),
+          sizes.map((s) => s.token).slice(0, 3), 'h2 { font-size: var(--ds-size-heading); }');
+      }
+
+      // ---- space and shape ----
+      if (space.length) add('Space', space.length + ' spacing steps, from ' + raw(space[0]) + ' to ' + raw(space[space.length - 1]), '<span class="dec-row" style="align-items:flex-end;flex-wrap:nowrap;gap:5px">' + space.map((t) => '<i class="dec-bar" style="height:' + Math.min(px(t), 64) + 'px"></i>').join('') + '</span>',
+        why('space', 'Every gap is one of these steps, so layouts line up across screens and nobody guesses 13px. Small steps sit inside components; large steps separate sections.'), [space[0], space[Math.floor(space.length / 2)]], '.card { padding: var(' + space[Math.min(3, space.length - 1)] + '); gap: var(' + space[Math.min(1, space.length - 1)] + '); }');
+      if (radii.length) add('Shape', 'Corners by job: ' + radii.map((t) => t.replace('--ds-radius-', '') + ' ' + raw(t)).join(', '), '<span class="dec-row">' + radii.map((t) => '<span class="dec-rad" style="border-radius:' + raw(t) + '" title="' + esc(t.replace('--ds-radius-', '')) + '"></span>').join('') + '</span>',
+        why('radius', 'Each kind of element has one corner, so buttons look like buttons and cards look like cards, everywhere.'), radii.slice(0, 2), '.button { border-radius: var(--ds-radius-button); }');
+      if (shadows.length) add('Elevation', shadows.length + ' shadow levels', '<span class="dec-row">' + shadows.map((t, i) => '<span class="dec-lift" style="box-shadow:var(' + t + ')">' + (i + 1) + '</span>').join('') + '</span>',
+        why('elevation', 'Three levels only: 1 for cards at rest, 2 for things that float over the page (menus, toasts), 3 for dialogs that stop the page. Unless the brand sets its own, shadows are tinted with the ink colour, so they belong to the palette.'), shadows, '.dialog { box-shadow: var(--ds-shadow-3); }');
+
+      // ---- motion and layout ----
+      const motionToks = durs.concat(raw('--ds-ease') ? ['--ds-ease'] : []);
+      if (motionToks.length) add('Motion', 'Short and calm: ' + durs.map((t) => t.replace('--ds-duration-', '') + ' ' + raw(t)).join(', '), '<span class="dec-row">' + durs.map((t) => '<span class="dec-chip">' + esc(raw(t)) + '</span>').join('') + '</span>',
+        why('motion', 'Movement confirms an action and then gets out of the way. Hovers are quick; larger changes take a little longer. When someone asks for reduced motion, it switches off.'), motionToks, '.button { transition: background-color var(' + (durs[0] || '--ds-duration-hover') + ') var(--ds-ease); }');
+      if (bps.length) add('Layout', 'Designed at ' + bps.map((t) => raw(t)).join(', '), '<span class="dec-col">' + bps.map((t) => '<i class="dec-bp" style="width:' + Math.round(px(t) / px(bps[bps.length - 1]) * 100) + '%"><b>' + esc(raw(t)) + '</b></i>').join('') + '</span>',
+        why('layout', 'Every page is checked on a ' + raw(bps[0]) + ' phone first, then tablet and desktop. ' + (raw('--ds-container') ? 'Content stops at ' + raw('--ds-container') + ' wide so lines stay readable. ' : '') + 'CSS cannot use variables inside media queries, so developers copy these numbers.'), bps.concat(raw('--ds-container') ? ['--ds-container'] : []), '@media (min-width: ' + raw(bps[1] || bps[0]) + ') { .grid { grid-template-columns: repeat(2, 1fr); } }');
+
+      // ---- components ----
+      add('Components', 'Three button levels, one per job', '<span class="dec-row"><span class="ds-btn ds-btn--accent ds-btn--sm">' + esc(C.primaryAction || 'Get started') + '</span><span class="ds-btn ds-btn--ghost ds-btn--sm">' + esc(C.secondaryAction || 'Learn more') + '</span></span>',
+        why('buttons', 'One accent button per screen for the main action, ghost buttons for everything else, and the red danger button only for actions that delete or lose something. People always know which button matters.'), ['ds-btn--accent', 'ds-btn--ghost', 'ds-btn--danger'], '<button class="ds-btn ds-btn--accent">' + (C.primaryAction || 'Get started') + '</button>');
+
+      const areas = Array.from(new Set(rows.map((r) => r.area)));
+      const rowHtml = (r) => '<div class="dec">' +
+        '<div class="dec__see">' + r.preview + '</div>' +
+        '<div class="dec__what"><h3>' + esc(r.title) + '</h3><p>' + (r.reason[2] === 'html' ? r.reason[0] : fmt(r.reason[0])) + ' ' + tag(r.reason[1]) + '</p></div>' +
+        '<div class="dec__use"><div class="dec__tokens">' + r.tokens.map(chip).join(' ') + '</div><pre>' + esc(r.code) + '</pre></div></div>';
+      const open = (DS.decisions || []).concat((DS.gaps || []).map((g) => 'Gap: ' + g));
+      const out = '<main class="page dec-page"><header class="page-band"><div style="display:flex;align-items:center;gap:12px;' + disp(20) + '">' + logoImg('--ds-brand', '', 'width:36px;height:36px;object-fit:contain;' + tileStyle('--ds-brand')) + esc(NAME) + '</div><h1>Design decisions</h1><p>Every choice in this design system, why it was made, and how to use it. Designers read the decision and the reason. Developers copy the token and the line of code.</p></header><div class="page-body">' +
+        '<div class="dec-head"><span>See it</span><span>The decision, and why (for designers)</span><span>Use it (for developers)</span></div>' +
+        areas.map((a) => '<section class="comp"><div class="comp__head"><h2>' + esc(a) + '</h2></div>' + rows.filter((r) => r.area === a).map(rowHtml).join('') + '</section>').join('') +
+        (open.length ? '<section class="comp"><div class="comp__head"><h2>Still open</h2></div><div class="feature feature--soft">' + list(open) + '</div></section>' : '') +
+        '<p class="muted" style="margin-top:28px">Tags: ' + tag('buyer') + ' given or chosen by you. ' + tag('extracted') + ' read from the logo or material. ' + tag('proposed') + ' a recommendation. ' + tag('default') + ' the toolkit\'s own starting reason. All values are read live from <code>tokens.css</code>; the same values are in <code>tokens.json</code> and, in the W3C format, <code>tokens.dtcg.json</code>.</p>' +
+        '</div></main>';
+      if (EMBED) { EMBED.html = out; return; }
+      body.innerHTML = out;
+    }
+
+    // =====================================================================
+    // ICONS (2 Dec 2026): the starter set in system/icons.js, drawn in the brand's ink and stroke.
+    // =====================================================================
+    const ICONS = window.DS_ICONS || {};
+    const icon = (n, cls) => (ICONS[n] ? '<svg class="ds-icon' + (cls ? ' ' + cls : '') + '" viewBox="0 0 24 24" aria-hidden="true">' + ICONS[n] + '</svg>' : '');
+    const pageHead = (title, lede) => '<header class="page-band"><div style="display:flex;align-items:center;gap:12px;' + disp(20) + '">' + logoImg('--ds-brand', '', 'width:36px;height:36px;object-fit:contain;' + tileStyle('--ds-brand')) + esc(NAME) + '</div><h1>' + esc(title) + '</h1><p>' + fmt(lede) + '</p></header>';
+    const section = (title, demo, rules, code) => '<section class="comp"><div class="comp__head"><h2>' + esc(title) + '</h2></div><div class="comp__demo">' + demo + '</div>' + (rules ? '<div class="usage">' + rules + '</div>' : '') + (code ? '<pre>' + esc(code) + '</pre>' : '') + '</section>';
+    const useAvoid = (u, a) => '<div class="use"><b>Do</b>' + fmt(u) + '</div><div class="avoid"><b>Don\'t</b>' + fmt(a) + '</div>';
+    function icons() {
+      document.title = NAME + ' - Icons';
+      const I = DS.icons || {};
+      const names = Object.keys(ICONS);
+      const out = '<main class="page">' + pageHead('Icons', 'A starter set of ' + names.length + ' icons on a 24px grid, in one stroke weight, drawn in the brand\'s ink. ' + (I.set ? 'For anything more, use ' + I.set + ', at the same stroke.' : 'For anything more, pick one icon family and keep the same stroke.')) + '<div class="page-body">' +
+        section('The set', '<div class="icon-grid">' + names.map((n) => '<figure>' + icon(n) + '<figcaption>' + esc(n) + '</figcaption></figure>').join('') + '</div>', '', '<svg class="ds-icon" viewBox="0 0 24 24" aria-hidden="true">...</svg>\n<!-- each icon is in system/icons.js and as a file in icons/ -->') +
+        section('Sizes', '<div class="icon-sizes">' + [16, 20, 24, 32].map((z) => '<figure>' + icon('heart').replace('class="ds-icon"', 'class="ds-icon" style="width:' + z + 'px;height:' + z + 'px"') + '<figcaption>' + z + 'px</figcaption></figure>').join('') + '</div>', useAvoid('24px on its own, 20px inside buttons and fields, 16px only beside small text.', 'Stretch an icon, or mix stroke weights on one screen.'), '.ds-icon { width: 24px; height: 24px; stroke-width: var(--ds-icon-stroke); }') +
+        section('Colour', '<div class="icon-sizes"><span style="color:var(--ds-ink)">' + icon('bell') + '</span><span style="color:var(--ds-ink-2)">' + icon('bell') + '</span><span style="color:var(--ds-error)">' + icon('alert') + '</span><span style="color:var(--ds-ok)">' + icon('check') + '</span></div>', useAvoid('Icons take the colour of the text next to them. Status colours only for status icons.', 'Brand or palette colours on icons inside the product.'), '') +
+        section('In buttons and fields', '<button class="ds-btn ds-btn--accent">' + icon('plus') + esc(C.primaryAction || 'Add new') + '</button><button class="ds-btn ds-btn--ghost">' + icon('download') + 'Download</button><button class="ds-btn ds-btn--ghost ds-btn--icon" aria-label="Search">' + icon('search') + '</button><button class="ds-btn ds-btn--danger">' + icon('trash') + 'Delete</button>',
+          useAvoid('An icon next to a word. An icon-only button always has an `aria-label`.', 'An icon alone where the meaning is not obvious to a first-time user.'), '<button class="ds-btn ds-btn--ghost ds-btn--icon" aria-label="Search">\n  <svg class="ds-icon" viewBox="0 0 24 24" aria-hidden="true">...</svg>\n</button>') +
+        ((I.rules || []).length ? section('Rules for ' + NAME, list(I.rules), '', '') : '') +
+        '</div></main>';
+      if (EMBED) { EMBED.html = out; return; }
+      body.innerHTML = out;
+    }
+
+    // =====================================================================
+    // PATTERNS (2 Dec 2026): how the components combine for common moments, using the brand's own words.
+    // =====================================================================
+    function patterns() {
+      document.title = NAME + ' - Patterns';
+      const out = '<main class="page">' + pageHead('Patterns', 'How the components work together for the moments every product has: a form, an empty screen, an error, waiting, a risky action and success.') + '<div class="page-body">' +
+        section('Form', '<div class="ds-card pattern-form" style="width:100%;max-width:520px"><h4>' + esc(C.formTitle || 'Your details') + '</h4>' +
+          '<div class="ds-note ds-note--error" role="alert"><b>Check 1 field</b> The email needs an @ and a domain.</div>' +
+          '<div class="ds-field"><label for="pf1">Full name</label><input id="pf1" class="ds-input" value="Asha Rao"></div>' +
+          '<div class="ds-field ds-field--error"><label for="pf2">Email</label><input id="pf2" class="ds-input" value="asha@" aria-describedby="pf2h"><span class="ds-help" id="pf2h">Add the part after the @, like asha@example.com</span></div>' +
+          '<div class="ds-field"><label for="pf3">Phone <span class="muted">(optional)</span></label><input id="pf3" class="ds-input"></div>' +
+          '<label class="ds-check"><input type="checkbox" checked> Send me updates</label>' +
+          '<div style="display:flex;gap:10px;margin-top:6px"><button class="ds-btn ds-btn--accent">' + esc(C.formAction || 'Continue') + '</button><button class="ds-btn ds-btn--ghost">Cancel</button></div></div>',
+          useAvoid('Labels above fields. Mark the optional ones, not the required ones. Check on submit, then list errors at the top and beside each field.', 'Errors that only say "Invalid", or clear what someone typed.'), '<form>\n  <div class="ds-note ds-note--error" role="alert">...</div>\n  <div class="ds-field ds-field--error">...</div>\n  <button class="ds-btn ds-btn--accent">Continue</button>\n</form>') +
+        section('Empty state', '<div class="pattern-empty"><span class="pattern-empty__icon">' + icon('search') + '</span><h4>Nothing here yet</h4><p>' + fmt(C.emptyState || 'When you add something, it shows here.') + '</p><button class="ds-btn ds-btn--accent">' + icon('plus') + esc(C.emptyAction || 'Add the first one') + '</button></div>',
+          useAvoid('Say why it is empty and give one action to fill it.', 'A blank screen, or a joke that hides what to do next.'), '') +
+        section('Error and retry', '<div style="display:grid;gap:12px;width:100%;max-width:520px"><div class="ds-note ds-note--error" role="alert"><b>Could not load</b> ' + esc(C.error || 'Something went wrong. Your work is saved.') + '</div><div style="display:flex;gap:10px"><button class="ds-btn ds-btn--primary">Try again</button><button class="ds-btn ds-btn--ghost">Get help</button></div></div>',
+          useAvoid('Say what happened, what is safe, and what to do now. Offer Try again.', 'Error codes alone, or blaming the person.'), '<div class="ds-note ds-note--error" role="alert"><b>Could not load</b> ...</div>') +
+        section('Loading', '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;width:100%"><div class="ds-card"><span class="ds-skeleton" style="width:40%"></span><span class="ds-skeleton" style="width:90%;height:18px;margin-top:12px"></span><span class="ds-skeleton" style="width:70%"></span></div><div class="ds-card"><span class="ds-skeleton" style="width:40%"></span><span class="ds-skeleton" style="width:90%;height:18px;margin-top:12px"></span><span class="ds-skeleton" style="width:70%"></span></div></div>',
+          useAvoid('Grey shapes in the layout of what is coming, after about a third of a second. With reduced motion on, they stay still.', 'A spinner over a blank page for content that has a known shape.'), '<span class="ds-skeleton" style="width:60%"></span>') +
+        section('Confirm a risky action', '<div class="ds-dialog" role="dialog" aria-labelledby="pd"><h4 id="pd">Delete this project?</h4><p>It moves to the archive. You can bring it back for 30 days.</p><div class="ds-dialog__actions"><button class="ds-btn ds-btn--ghost">Keep it</button><button class="ds-btn ds-btn--danger">Delete project</button></div></div>',
+          useAvoid('Name the thing and the result in the title and the button. Say if it can be undone.', 'Yes and No buttons, or confirming actions that are easy to undo.'), '') +
+        section('Success', '<div style="display:grid;gap:12px;justify-items:start"><span class="ds-toast" role="status">Saved</span><div class="ds-note ds-note--ok" role="status"><b>Done</b> ' + esc(((DS.voice || {}).samples || [{}])[0].copy || 'Your changes are live.') + '</div></div>',
+          useAvoid('Say what happened in a few words, then get out of the way.', 'A dialog that has to be closed just to say it worked.'), '<span class="ds-toast" role="status">Saved</span>') +
+        '</div></main>';
+      if (EMBED) { EMBED.html = out; return; }
+      body.innerHTML = out;
+    }
+
+    // =====================================================================
+    // TOKEN LAYERS (2 Dec 2026): primitives -> roles -> component tokens, and what each layer is for.
+    // =====================================================================
+    const LAYERS = [['--ds-button-bg', '--ds-accent', 'Main button background'], ['--ds-button-text', '--ds-on-accent', 'Main button text'], ['--ds-button-bg-hover', '--ds-accent-deep', 'Main button on hover'], ['--ds-button-radius', '--ds-radius-button', 'Button corners'], ['--ds-focus-ring', '--ds-accent', 'Keyboard focus ring'], ['--ds-danger-bg', '--ds-error', 'Destructive button'], ['--ds-input-bg', '--ds-canvas', 'Field background'], ['--ds-input-border', '--ds-line-strong', 'Field border'], ['--ds-input-border-focus', '--ds-accent', 'Field border on focus'], ['--ds-input-radius', '--ds-radius-input', 'Field corners'], ['--ds-card-bg', '--ds-canvas', 'Card background'], ['--ds-card-border', '--ds-line', 'Card border'], ['--ds-card-radius', '--ds-radius-card', 'Card corners'], ['--ds-tag-radius', '--ds-radius-tag', 'Tag corners'], ['--ds-dialog-shadow', '--ds-shadow-3', 'Dialog shadow'], ['--ds-toast-shadow', '--ds-shadow-2', 'Toast shadow']];
+    function tokenLayers() {
+      document.title = NAME + ' - Token layers';
+      // Primitives are the light values (from the generator), so names stay right in the dark theme too.
+      const prims = window.DS_PRIMS || []; if (!prims.length) { const seen = new Set(); colors.forEach((c) => { const h = hex(c.token); if (!seen.has(h)) { seen.add(h); prims.push([c.name, h]); } }); }
+      const primName = (h) => (prims.find((p) => p[1] === h) || [''])[0];
+      const roleOf = (t) => { const m = raw(t).match(/^var\((--ds-[\w-]+)\)$/); return m ? m[1] : null; };
+      const live = LAYERS.filter((l) => raw(l[0]));
+      const valueCell = (t) => { const role = roleOf(t); const v = role ? raw(role) : raw(t); const h = /^#[0-9a-f]{3,8}$/i.test(v) ? hex(t) : null; return h ? '<span class="dec-sw" style="display:inline-block;width:14px;height:14px;vertical-align:middle;background:var(' + t + ')"></span> ' + h + (primName(h) ? ' <span class="muted">(' + esc(primName(h)) + ')</span>' : '') : '<code>' + esc(v) + '</code>'; };
+      const col = (n, title, what, items) => '<div class="layer"><div class="layer__n">' + n + '</div><h3>' + esc(title) + '</h3><p>' + fmt(what) + '</p><div class="layer__items">' + items + '</div></div>';
+      const out = '<main class="page">' + pageHead('Token layers', 'Three layers, so a change lands in exactly one place. Named colours at the bottom, the jobs they do in the middle, and the components on top.') + '<div class="page-body">' +
+        '<section class="comp"><div class="layers">' +
+        col(1, 'Primitives', 'The named colours, and nothing else. They never appear in a component directly.', prims.slice(0, 8).map((p) => '<span class="layer__chip"><i style="background:' + p[1] + '"></i>' + esc(p[0]) + '</span>').join('')) +
+        '<span class="layer__arrow" aria-hidden="true">' + icon('arrow-right') + '</span>' +
+        col(2, 'Roles', 'What each colour is for: the page, the text, the one action colour. Pages and components use these names.', ['--ds-canvas', '--ds-ink', '--ds-brand', '--ds-accent', '--ds-error'].filter((t) => raw(t)).map((t) => '<span class="layer__chip"><i style="background:var(' + t + ')"></i>' + esc(t) + '</span>').join('')) +
+        '<span class="layer__arrow" aria-hidden="true">' + icon('arrow-right') + '</span>' +
+        col(3, 'Component tokens', 'One name per part of a component. Each points at a role, so it follows a rebrand by itself.', live.slice(0, 5).map((l) => '<span class="layer__chip"><i style="background:var(' + l[0] + ')"></i>' + esc(l[0]) + '</span>').join('')) +
+        '</div></section>' +
+        '<section class="comp"><div class="comp__head"><h2>Where each component token points</h2></div><table class="ds-table"><thead><tr><th>Component token</th><th>Used for</th><th>Points at</th><th>Value now</th></tr></thead><tbody>' +
+        live.map((l) => '<tr><td><code>' + esc(l[0]) + '</code></td><td>' + esc(l[2]) + '</td><td><code>' + esc(roleOf(l[0]) || l[1]) + '</code></td><td>' + valueCell(l[0]) + '</td></tr>').join('') + '</tbody></table></section>' +
+        '<section class="comp"><div class="comp__head"><h2>Which layer to change</h2></div><div class="home__cards">' +
+        [['Adjust a colour everywhere', 'Change the value of a role in `tokens.css`, such as `--ds-accent`. Every button, link and focus ring follows.'], ['Rebrand or add a theme', 'Give the roles new values, or a second set in a `[data-theme]` block for a theme. Components do not change at all.'], ['Change one component', 'Point one component token somewhere else, such as `--ds-card-radius: var(--ds-radius-button)`. Nothing else moves.']].map((c) => '<div class="home__card"><h3>' + c[0] + '</h3><p>' + fmt(c[1]) + '</p></div>').join('') + '</div>' +
+        '<pre>/* role, in tokens.css */\n--ds-accent: ' + hex('--ds-accent') + ';\n\n/* component token: points at the role */\n--ds-button-bg: var(--ds-accent);\n\n/* in code */\n.ds-btn--accent { background: var(--ds-button-bg); }</pre></section>' +
+        '<p class="muted" style="margin-top:20px">In <code>tokens.dtcg.json</code> the same layers are aliases: roles point at <code>{primitive.color.name}</code> and component tokens at <code>{color.role}</code>, so Tokens Studio and Style Dictionary keep the links.</p>' +
+        '</div></main>';
+      if (EMBED) { EMBED.html = out; return; }
+      body.innerHTML = out;
+    }
+
+    // =====================================================================
+    // HOME (2 Dec 2026): the design system site's front page, with a side menu to every part.
+    // system/manifest.js (written by the generator) lists which outputs were made, so links never point to a missing page.
+    // =====================================================================
+    function home() {
+      document.title = NAME + ' design system';
+      const MADE = window.DS_MADE || ['guidelines', 'playbook', 'decisions', 'components', 'one-page', 'slides', 'onboarding', 'ai'];
+      const has = (o) => MADE.indexOf(o) >= 0;
+      const G = 'guidelines/guidelines.html', PB = 'guidelines/playbook.html';
+      // Each menu item opens as its own page inside this site (index.html?p=...), with the menu kept on the left.
+      // Pages are addressed by the link's #name (index.html#colour), which also works inside a Claude artifact.
+      const PAGE = decodeURIComponent(location.hash.slice(1)) || new URLSearchParams(location.search).get('p') || '';
+      window.addEventListener('hashchange', () => { location.reload(); });
+      const GL = has('guidelines'), PL = has('playbook');
+      const nav = [
+        ['Overview', [['Home', '#', true, ''], ['Changelog', '#changelog', true, 'changelog']]],
+        ['Foundations', [['Colour', '#colour', GL], ['Token layers', '#tokens', true], ['Typography', '#typography', GL], ['Layout, space and shape', '#layout-space-and-shape', GL], ['Elevation and motion', '#surfaces-elevation-and-motion', GL], ['Icons', '#icons', true], ['Imagery', '#icons-and-imagery', GL], ['Accessibility', '#accessibility', GL], ['Dark mode', '#dark-mode', GL && (HAS_DARK || !!DS.darkMode)]]],
+        ['Components', [['All components', '#components', has('components')], ['Patterns', '#patterns', has('components')], ['Decisions', '#decisions', has('decisions')]]],
+        ['Brand', [['Identity', '#identity', GL], ['Personality', '#personality', GL], ['Voice and tone', '#voice-and-tone', GL], ['Logo', '#logo', GL]]],
+        ['Playbook', [['Website', '#website', PL], ['Social', '#social', PL], ['Product screens', '#product-screens', PL], ['Email', '#email', PL], ['Documents and slides', '#documents-and-slides', PL], ['Print and events', '#print-and-events', PL]]],
+        ['Resources', [['Tokens and files', '#resources', true], ['Asset recipes', '#asset-recipes', GL], ['Governance', '#governance', GL], ['Token reference', '#token-reference', GL], ['Full guidelines (PDF)', 'guidelines/guidelines.pdf', GL], ['One page', 'quick/one-page.html', has('one-page')], ['Slides', 'quick/slides.html', has('slides')], ['First day', 'quick/onboarding.html', has('onboarding')]]]
+      ];
+      const keyOf = (i) => (i[3] !== undefined ? i[3] : (i[1].indexOf('#') === 0 ? i[1].slice(1) : '~'));
+      // On a phone the menu folds into a "Menu" button; on wider screens it is always open.
+      const wide = window.matchMedia('(min-width: 861px)').matches;
+      const side = '<aside class="home__side"><a class="home__brand" href="#">' + logoImg('--ds-canvas', '', 'width:32px;height:32px;object-fit:contain') + '<span>' + esc(NAME) + '</span></a><span class="home__ver">Version ' + esc(M.version || '1.0') + '</span>' +
+        (HAS_DARK ? '<button class="home__theme" type="button" onclick="try{localStorage.setItem(\'ds-theme\',\'' + (THEME === 'dark' ? 'light' : 'dark') + '\')}catch(e){};location.reload()"><span class="home__theme-dot"></span>' + (THEME === 'dark' ? 'Light mode' : 'Dark mode') + '</button>' : '') +
+        '<details class="home__menu"' + (wide ? ' open' : '') + '><summary>Menu</summary>' +
+        nav.map((g) => { const items = g[1].filter((i) => i[2]); return items.length ? '<div class="home__group"><b>' + esc(g[0]) + '</b>' + items.map((i) => '<a href="' + esc(i[1]) + '"' + (keyOf(i) === PAGE ? ' class="is-on" aria-current="page"' : '') + '>' + esc(i[0]) + '</a>').join('') + '</div>' : ''; }).join('') + '</details></aside>';
+      const card = (title, text, href, cta, show) => show ? '<a class="home__card" href="' + esc(href) + '"><h3>' + esc(title) + '</h3><p>' + fmt(text) + '</p><span>' + esc(cta) + ' →</span></a>' : '';
+      const roles = [
+        ['Designers', 'Every colour, size and corner, with the reason behind it.', 'guidelines/decisions.html', 'See the decisions', has('decisions')],
+        ['Developers', 'CSS variables, working components, and tokens in JSON and the W3C format.', 'components/components.html', 'Open the components', has('components')],
+        ['Marketing and content', 'How the brand looks and sounds on the website, social, email and print.', PB, 'Open the playbook', has('playbook')],
+        ['Anyone new', 'Five things to know, and where everything is.', 'quick/onboarding.html', 'Start on day one', has('onboarding')],
+        ['AI tools', 'The brief any AI reads before it makes something for the brand.', 'ai/agent-brief.md', 'Read the agent brief', has('ai')]
+      ];
+      const seenHex = new Set();
+      const pal = ['--ds-brand', '--ds-accent'].concat(group('palette').map((c) => c.token)).filter((t) => { if (!raw(t)) return false; const h = hex(t); if (seenHex.has(h)) return false; seenHex.add(h); return true; }).slice(0, 7);
+      const glance = '<div class="home__glance">' +
+        '<div class="home__tile"><b class="label muted">Colour</b><div class="home__swatches">' + pal.map((t) => '<span title="' + esc(t) + '" style="background:var(' + t + ')"></span>').join('') + '</div></div>' +
+        '<div class="home__tile"><b class="label muted">Type</b>' + (DS.type || []).slice(0, 3).map((f) => '<div style="font-family:var(' + f.token + ');font-size:20px;margin-top:6px">' + esc(f.family) + '</div>').join('') + '</div>' +
+        '<div class="home__tile"><b class="label muted">Shape and elevation</b><div style="display:flex;gap:10px;margin-top:12px">' + [1, 2, 3].filter((i) => raw('--ds-shadow-' + i)).map((i) => '<span style="width:46px;height:38px;border-radius:var(--ds-radius-card);background:var(--ds-canvas);box-shadow:var(--ds-shadow-' + i + ')"></span>').join('') + '</div></div>' +
+        '<div class="home__tile"><b class="label muted">Components</b><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><span class="ds-btn ds-btn--accent ds-btn--sm">' + esc(C.primaryAction || 'Get started') + '</span><span class="ds-tag ds-tag--ok">Saved</span></div></div></div>';
+      const files = [
+        ['foundations/tokens.css', 'Every value as CSS variables. Link it first in any project.'], ['foundations/tokens.json', 'The same values as plain JSON.'],
+        ['foundations/tokens.dtcg.json', 'The same values in the W3C design tokens format: import into Figma (Variables, then Import), or into code with Style Dictionary.'],
+        ['components/components.css', 'Buttons, fields, cards and more, styled only by the tokens.'], ['icons/', 'The starter icons as SVG files, in the brand\'s ink.'], ['foundations/brand.js', 'Words, rules, voice and the reasons behind each decision.'],
+        ['foundations/' + ((DS.logo && DS.logo.file) || 'logo/'), 'The master logo. Use it as it is.']
+      ].concat(has('figma') ? [['figma/build-library.js', 'Builds the Figma library (variables, styles, components with their states). Claude runs it through your Figma connection.']] : []).concat(has('guidelines') ? [['guidelines/guidelines.pdf', 'The full guidelines as a PDF.']] : []).concat(has('ai') ? [['ai/agent-brief.md', 'The brief for any AI making an asset.']] : []).concat([['checks/CHECKLIST.md', 'What to check before anything is published.']]);
+      const log = (DS.changelog || []).length ? DS.changelog : [{ version: M.version || '1.0', date: M.updated || '', changes: ['First version of the design system, made with the Design System Toolkit.'] }];
+      const overview = () => 
+        '<header class="home__hero"><div class="label" style="opacity:.75">Design system</div><h1>' + esc(NAME) + '</h1><p>' + fmt((DS.identity && DS.identity.positioning) || '') + '</p>' +
+        '<div class="home__actions">' + (has('decisions') ? '<a class="ds-btn ds-btn--accent" href="guidelines/decisions.html">See the decisions</a>' : '') + (has('components') ? '<a class="ds-btn ds-btn--ghost" href="components/components.html">Components</a>' : '') + (has('guidelines') ? '<a class="ds-btn ds-btn--ghost" href="' + G + '">Guidelines</a>' : '') + '</div></header>' +
+        '<section class="home__sec" id="start"><h2>Start here</h2><div class="home__cards">' + roles.map((r) => card(r[0], r[1], r[2], r[3], r[4])).join('') + '</div></section>' +
+        '<section class="home__sec"><h2>At a glance</h2>' + glance + '</section>' +
+        '<section class="home__sec" id="resources-teaser"><h2>Tokens and files</h2><table class="ds-table"><thead><tr><th>File</th><th>What it is</th></tr></thead><tbody>' + files.map((f) => '<tr><td><a href="' + esc(f[0]) + '"><code>' + esc(f[0]) + '</code></a></td><td>' + fmt(f[1]) + '</td></tr>').join('') + '</tbody></table>' +
+        '<p class="muted" style="margin-top:14px">To change anything, edit <code>foundations/tokens.css</code> or <code>foundations/brand.js</code> and reopen these pages: every page reads the same two files, so they always agree.</p></section>' +
+        '<section class="home__sec" id="changelog"><h2>Changelog</h2>' + log.map((v) => '<div class="home__log"><b>Version ' + esc(v.version) + '</b>' + (v.date ? '<span class="muted"> · ' + esc(v.date) + '</span>' : '') + list(v.changes) + '</div>').join('') + '</section>' +
+        '<p class="muted" style="margin:40px 0 0;font-size:13px">' + esc(M.owner ? 'Owned by ' + M.owner + '. ' : '') + 'Made with the Design System Toolkit.</p>';
+
+      const resources = () => '<section class="home__sec"><h2>Tokens and files</h2><table class="ds-table"><thead><tr><th>File</th><th>What it is</th></tr></thead><tbody>' + files.map((f) => '<tr><td><a href="' + esc(f[0]) + '"><code>' + esc(f[0]) + '</code></a></td><td>' + fmt(f[1]) + '</td></tr>').join('') + '</tbody></table><p class="muted" style="margin-top:14px">To change anything, edit <code>foundations/tokens.css</code> or <code>foundations/brand.js</code> and reopen these pages: every page reads the same two files, so they always agree.</p></section>';
+      const changelog = () => '<section class="home__sec"><h2>Changelog</h2>' + log.map((v) => '<div class="home__log"><b>Version ' + esc(v.version) + '</b>' + (v.date ? '<span class="muted"> · ' + esc(v.date) + '</span>' : '') + list(v.changes) + '</div>').join('') + '</section>';
+      let content = '', title = '';
+      const fromDoc = (fn, slug) => { EMBED = {}; fn(); const part = (EMBED.parts || []).find((x) => x.indexOf('id="' + slug + '"') >= 0); EMBED = null; return part ? '<div class="doc doc--embed">' + part + '</div>' : ''; };
+      const fromPage = (fn) => { EMBED = {}; fn(); const h = EMBED.html || ''; EMBED = null; return '<div class="home__page">' + h + '</div>'; };
+      if (!PAGE) content = overview();
+      else if (PAGE === 'resources') content = resources();
+      else if (PAGE === 'changelog') content = changelog();
+      else if (PAGE === 'components' && has('components')) content = fromPage(components);
+      else if (PAGE === 'decisions' && has('decisions')) content = fromPage(decisions);
+      else if (PAGE === 'patterns' && has('components')) content = fromPage(patterns);
+      else if (PAGE === 'icons') content = fromPage(icons);
+      else if (PAGE === 'tokens') content = fromPage(tokenLayers);
+      else if (GL && (content = fromDoc(guidelines, PAGE))) {
+        // The Colour page always shows the named colours as they are; the Dark mode page shows the dark values.
+        if (PAGE === 'colour' && HAS_DARK) content += '<p class="muted" style="padding:0 0 24px">Shown as the named colours, in the light theme. The dark theme\'s values are on the <a href="#dark-mode">Dark mode</a> page.</p>';
+      }
+      else if (PL && (content = fromDoc(playbook, PAGE))) {}
+      if (!content) content = '<section class="home__sec"><h2>Page not found</h2><p>That part of the design system was not made. <a href="index.html">Back to the home page</a>.</p></section>';
+      const label = nav.reduce((acc, g) => acc || (g[1].find((i) => keyOf(i) === PAGE) || [])[0], '');
+      document.title = (label ? label + ' · ' : '') + NAME + ' design system';
+      // Layout (Pradeep, 2 Dec 2026): the page's coloured band runs full bleed, then the content fills the width.
+      body.innerHTML = '<div class="home" id="top">' + side + '<div class="home__band"></div><main class="home__main' + (PAGE ? ' home__main--page' : '') + '">' + content + '</main></div>';
+      // Lift the page's first coloured band out of the content, so it runs across the content and the right column.
+      {
+        const main = body.querySelector('.home__main'), slot = body.querySelector('.home__band');
+        const band = main.querySelector('.home__hero, .page-band, .doc--embed .band');
+        if (band) {
+          const ch = band.closest('.ch');
+          if (ch) { slot.setAttribute('style', ch.getAttribute('style') || ''); slot.classList.add('home__band--chapter'); }
+          slot.appendChild(band);
+        } else slot.remove();
+      }
+    }
+
+    const R = { home, guidelines, playbook, components, decisions, 'one-page': onePage, slides, onboarding };
     if (!R[DOC]) { body.innerHTML = '<p style="padding:40px">Unknown document: ' + esc(DOC) + '</p>'; return; }
     R[DOC]();
+    // On every other page, a small link back to the design system home, when the home page was made.
+    if (DOC !== 'home' && (window.DS_MADE || []).indexOf('home') >= 0) {
+      const back = document.createElement('a');
+      back.className = 'home-link no-print'; back.href = ROOT + '/index.html'; back.textContent = '← ' + NAME + ' design system';
+      body.appendChild(back);
+    }
 
     // Gradient phrases: colour each letter along the gradient. Clipped backgrounds leave a faint box in PDFs.
     const stops = (raw('--ds-gradient').match(/#[0-9a-f]{6}\b|#[0-9a-f]{3}\b/gi) || []).map(hex);

@@ -125,6 +125,16 @@ window.DS = {
   icons: { set: 'Phosphor, bold weight', rules: ['Every icon has a label underneath on the home screen.', 'Red only on real failures.'], src: 'proposed' },
   imagery: ['Real Indian streets, shops and people, with permission.', 'Never show cash bundles or gold coins: it is a payment app, not a prize.', 'Never use the UPI logo as decoration.'],
 
+  // Why the system is built this way, for the decisions page. Only from what the material and the owner say.
+  rationale: {
+    type: { text: 'The amount is always the largest thing on a payment screen, and body text is Noto Sans so Hindi, Tamil and English match.', src: 'proposed' },
+    layout: { text: 'App screens are designed 390px wide first, with 16px side margins, because most payments happen on a phone.', src: 'buyer' },
+    elevation: { text: 'One soft shadow under the bottom pay bar; everything else is flat, so the pay action is the only thing that floats.', src: 'proposed' },
+    motion: { text: 'One short tick when a payment is done, then stop. With reduced motion on, the tick shows without moving.', src: 'buyer' },
+    buttons: { text: 'Marigold "Pay ₹250" is the one main action and always shows the amount, so nobody pays without seeing how much.', src: 'proposed' },
+    status: { text: 'Status always says Paid, Pending or Failed in words and an icon, never colour alone. Red only on real failures.', src: 'proposed' }
+  },
+
   components: {
     buttons: 'Marigold "Pay ₹250" is the one main action. It always shows the amount.',
     cards: 'Each payment is a card: the person or shop, the amount, the status in words.',

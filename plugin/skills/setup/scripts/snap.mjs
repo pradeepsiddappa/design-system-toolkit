@@ -42,7 +42,7 @@ for (const f of files) {
   // render: readability report, then the picture
   const url = pathToFileURL(file).href;
   const dom = execFileSync(chrome, ['--headless=new', '--disable-gpu', '--allow-file-access-from-files', '--window-size=' + w + ',' + h, '--virtual-time-budget=15000', '--dump-dom', url], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 * 1024 * 1024 });
-  if (!/data-ds-ready="1"/.test(dom)) notes.push('asset.js did not run: add <script src="../_system/asset.js"></script>, so the logo, shapes and readability check work');
+  if (!/data-ds-ready="1"/.test(dom)) notes.push('asset.js did not run: add <script src="../system/asset.js"></script>, so the logo, shapes and readability check work');
   const fixed = [...dom.matchAll(/<[^>]*data-contrast-fixed="([^"]+)"[^>]*>([^<]{0,40})/g)];
   for (const m of fixed) {
     const un = (m[0].match(/data-contrast-unfixed="([^"]+)"/) || [])[1];
