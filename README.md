@@ -6,7 +6,9 @@ A free plugin for Claude Code that turns your logo and brand notes into a full d
 
 You answer a few questions. The AI writes two small files. Fixed templates do the design, so the result looks finished, and every page checks its own text is readable.
 
-![Three sample brands made with the plugin](samples/preview.png)
+![The design system sites for the three sample brands: home, components and decisions](samples/preview.png)
+
+**Version 1.1.1.** Watch it: [What's new in 1.1](https://youtu.be/kapx-6fZR4E) (1:46) or the [full walkthrough](https://youtu.be/ALMs2h-w1io) (3:43, recorded on 1.0). Every change is under [What's new](#whats-new).
 
 ## See it first
 
@@ -20,7 +22,7 @@ Three made-up brands come with the plugin. Their finished guidelines are in [`sa
 
 ## Install (Claude Code)
 
-From a terminal, in one step (Claude Code 2.1.275 or later):
+From a terminal, in one step (Claude Code 2.1.292 or later):
 
 ```
 claude plugin install ds-toolkit --marketplace pradeepsiddappa/design-system-toolkit
@@ -102,7 +104,7 @@ Once your design system exists, ask for anything on brand with the second comman
 /ds-toolkit:make an A4 poster for a shop counter with a space for the QR code
 ```
 
-See eight it made for the Dhanak sample in [`samples/made-with-make/`](samples/made-with-make/).
+See what it made for the Dhanak sample in [`samples/made-with-make/`](samples/made-with-make/).
 
 It reads your brief, voice and tokens, makes the asset as an HTML file in `assets/`, checks readability, colours and words, and saves a PNG. Formats it knows: square, portrait and story posts, LinkedIn posts and banners, YouTube thumbnails, slides, emails, web page sections, app screens, posters and business cards.
 
@@ -141,6 +143,18 @@ So you know exactly what happens on your computer:
 - **Only if you choose the Figma library,** it uses your own Figma connection in Claude Code to write to the one Figma file you give it, and nowhere else.
 - **Its pages load fonts from Google Fonts** (fonts.googleapis.com and fonts.gstatic.com), as any web page using Google Fonts does. That is the only network request the pages make.
 - **It sends nothing anywhere else.** There is no tracking, no account and no data collection. Your logo and notes go only to the AI you are already using, under your own account.
+
+## What's new
+
+| Version | Date | What changed |
+|---|---|---|
+| 1.1.1 | 2 Dec 2026 | The setup writes every line of brand copy for your brand, and the build stops if a line repeats a sample brand's words. |
+| 1.1 | 2 Dec 2026 | One design system site (index.html) with every page. A decisions page: every choice, why it was made, and the token to use. Three token layers: primitives, roles, component tokens. Every component with its states, when to use it and when not to. A Figma library: variables, text styles and components (with the Figma connection), or import tokens.dtcg.json yourself. |
+| 1.0.3 | 20 Nov 2026 | Accent words on dark backgrounds can use a lighter colour the brand picks, so they stay readable. |
+| 1.0.2 | 19 Nov 2026 | A reason for each colour, swatches that lead with the colour's name, and status colours (success, warning, error, info) with readable shades. |
+| 1.0 | 18 Nov 2026 | First release: from a logo and a few notes to tokens, brand guidelines, a component sheet, slides and on-brand assets. |
+
+To update an installed copy: `claude plugin marketplace update ds-toolkit`, then `claude plugin update ds-toolkit@ds-toolkit`. If you installed before 2 Dec 2026, the marketplace had another name: remove it with `/plugin marketplace remove designers-who-build`, then install again as above.
 
 ## Help
 

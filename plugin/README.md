@@ -2,7 +2,7 @@
 
 A set-up wizard for Claude Code that turns your logo and brand notes into a full design system, opening on one home page with a menu to every part: brand guidelines, a playbook, a decisions page (every choice, why, and the token to use), working components styled in your brand with their states, a one-page summary, six slides, an onboarding page, an agent brief so any AI makes on-brand work, and a Figma library (variables, text and shadow styles, components with their states) built through your Figma connection. Every page checks that its text is readable.
 
-Install from a terminal (Claude Code 2.1.275 or later):
+Install from a terminal (Claude Code 2.1.292 or later):
 
 ```
 claude plugin install ds-toolkit --marketplace pradeepsiddappa/design-system-toolkit
